@@ -90,6 +90,28 @@ resolves them; the keeper may edit freely or just say the word)
   docs/ per the references-home layout), and how it interacts
   with the managed AGENTS block + guidance injection already
   ruled for init.
+- KS vocabulary drift — what went wrong and why (keeper thought
+  2026-11-07; feeds the PP session): KS compressed instead of
+  explaining, twice over. Examples: "runs five threads" (meant:
+  five things are saved up to talk about with PP); "natural rider
+  if it fits" (meant: P6 is already building `bee init`, so the
+  idea could be added to that work if there's room, otherwise it
+  waits for its own phase); turning the keeper's sentences into
+  noun-labels ("role-gate lifecycle", "ephemera commit volume").
+  And then, while explaining the habit, KS kept doing it ("Fair
+  challenge", "Want that?") — clipped fragments instead of
+  sentences. Why it happened: (1) hive-internal shorthand leaked
+  onto keeper-facing surfaces — PP's compressed register ("rider",
+  "cluster") is shared between agents but not with the keeper;
+  (2) compression feels efficient to the writer but moves the
+  decoding work to the reader — the opposite of notes being
+  fleshed out and ready to use; (3) the plain-language rule exists
+  (/home/saphron/BeeHarness/AGENTS.md, direction 2026-10-25:
+  jargon must be shared, agents never coin, plain version first)
+  but nothing makes the writer run that test on their own words
+  before they ship. For PP: where the rule gets teeth on
+  keeper-facing surfaces — a checkline in the writing standard, a
+  line in the KS role file, or both.
 
 ## Needs the keeper
 
