@@ -3,7 +3,8 @@
 // `bee capture`, `bee suggest`, `bee park`, `bee memory`, `bee design`,
 // `bee verify`, `bee logbook`, `bee glossary`, `bee task`, `bee guidance`,
 // `bee phase`, `bee worktree`.
-// Specs: ADR-008 (keeper report zones/protocol), ADR-005 amendment
+// Specs: ADR-008 + its P9 amendment (keeper oversight; the
+// report is the derived tracker), ADR-005 amendment
 // (plugin registration), ADR-014 + docs/AXI.md (agent-first CLI),
 // ADR-016 (design state machine — delegated to scripts/design.sh).
 // Node >=20, stdlib only.
@@ -66,7 +67,7 @@ function announceWrite(target) {
 const USAGE = `bee ${VERSION} — BeeHarness CLI
 
 usage:
-  bee report [--check] [--status <path>] [--report <path>] [--store <path>]
+  bee report [--check] [--report <path>]
   bee init   [--check] [--settings <path>] [--machine <dir>] [--repo <dir>]
   bee inbox  [list [--for <addressee>] [--full]]
              | add <addressee> <text> [--origin <role>] [--ref <path>]
@@ -819,71 +820,16 @@ function cmdInit(rest) {
   };
 }
 
-const ZONE_TITLES = [
-  "Keeper's list",
-  'Needs the keeper',
-  'Changed since last report',
-  'Worth a sample',
-];
-
-const FRESH_HEADER_PREFIX = `# Keeper report
-
-**Generated:** {STAMP} by bee report (fresh) · **Source:** \`{SOURCE}\`
-
-**Zones and rules — read before regenerating this file:** *Keeper's
-list* is the keeper's own — roles add items on the keeper's word,
-mark done only on the keeper's resolution (in conversation counts),
-and NEVER drop or overwrite it in a regen. *Needs the keeper*,
-*Changed since last report*, and *Worth a sample* are
-agent-maintained: regenerate freely from status.md, MERGING items
-from both roles (never silently dropping the other role's asks).
-Headings carry no pronouns. Paths absolute (Paseo). The keeper may
-edit any zone directly. (ADR-008 + ADR-007 amendment 1.)
-`;
-
-function freshHeader(source) {
-  return FRESH_HEADER_PREFIX.replace('{SOURCE}', source);
-}
+// ---- report (P9 task 4 — the keeper tracker, derived from
+// the stores: inbox, phases, logbook, park. ADR-008 amendment.
+// The zoned report is gone; the file is a local render,
+// regenerated whole on every run) ----
 
 function stamp() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' +
     p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-}
-
-function splitZones(text) {
-  const lines = text.split('\n');
-  const at = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].startsWith('## ')) {
-      const t = lines[i].slice(3).trim();
-      if (ZONE_TITLES.includes(t)) at.push({ title: t, line: i });
-    }
-  }
-  if (at.length !== ZONE_TITLES.length ||
-      !ZONE_TITLES.every((t, i) => at[i].title === t)) {
-    return null; // unparseable by contract
-  }
-  const header = lines.slice(0, at[0].line).join('\n');
-  const zones = {};
-  for (let i = 0; i < at.length; i++) {
-    const end = i + 1 < at.length ? at[i + 1].line : lines.length;
-    zones[at[i].title] = lines
-      .slice(at[i].line + 1, end)
-      .join('\n')
-      .replace(/^\n+/, '')
-      .replace(/\n+$/, '');
-  }
-  return { header, zones };
-}
-
-function renderZones(zones) {
-  let out = '';
-  for (const t of ZONE_TITLES) {
-    out += `## ${t}\n\n${zones[t] || '(none)'}\n\n`;
-  }
-  return out.replace(/\n+$/, '') + '\n';
 }
 
 function queueBullets(statusText) {
@@ -928,115 +874,31 @@ function queueBullets(statusText) {
     .filter((b) => !/\bRESOLVED\b/.test(b)); // history, not an ask
 }
 
-// Open items addressed to the keeper — the report's derived asks
-// once the store is live (fallback: queueBullets above).
-function inboxKeeperAsks(items, repoRoot) {
-  return items
-    .filter((it) => it.addressee === 'keeper' && it.state !== 'done')
-    .sort((a, b) => (Date.parse(a.opened) || 0) - (Date.parse(b.opened) || 0))
-    .map((it) => {
-      const m = /^(\d{4}-\d{2}-\d{2})/.exec(it.opened || '');
-      const tail = [it.id];
-      if (it.ref && it.ref !== '-') {
-        tail.push(path.resolve(repoRoot, it.ref)); // always absolute
-      }
-      const line = `[${it.origin}] ${m ? m[1] : '?'} — ${it.text} ` +
-        `(${tail.join(' · ')})`;
-      return absolutize(line, repoRoot);
-    });
-}
+const REPORT_USAGE = `bee report — the keeper tracker, derived from the stores
 
-function absolutize(text, repoRoot) {
-  const resolve1 = (tok) => {
-    if (tok.startsWith('/') || tok.startsWith('~')) return null;
-    const abs = path.resolve(repoRoot, tok);
-    return fs.existsSync(abs) ? abs : null;
-  };
-  return text
-    .replace(/`([^`]+)`/g, (m, tok) => {
-      const abs = resolve1(tok);
-      return abs !== null ? '`' + abs + '`' : m; // keep backticks
-    })
-    .replace(/(^|[\s(])(\.{0,2}\/?\.hivemind\/[^\s`)\]]*)/g,
-      (m, pre, tok) => {
-        const abs = resolve1(tok);
-        return abs !== null ? pre + abs : m;
-      });
-}
+usage: bee report [--check] [--report <path>]
 
-function normItem(s) {
-  return s.replace(/^\d+\.\s*/, '')
-    .replace(/^\[[^\]]*\]\s*/, '') // leading [role] tag
-    .replace(/^\d{4}-\d{2}-\d{2}\s*[—-]?\s*/, '') // leading date
-    // render-view wrapper: a leading `IN-003 · 5d — ` id·age prefix
-    // (the view's own bullet shape — review r1 P3; without this the
-    // tail strips below never see the core text)
-    .replace(/^IN-\d{3}\s+·\s+\S+\s+—\s+/, '')
-    // tail wrappers ride the same ask: a trailing (id · ref) group
-    // or a ` · ref: …` pointer — compare on the core text (P8 item
-    // 24a). No broad `— …` tail strip: it ate core text from the
-    // first mid-text dash and falsely deduped distinct asks sharing
-    // a pre-dash prefix (review r1 P2 — none of the pins needed it)
-    .replace(/\s*\([^)]*\)$/, '')
-    .replace(/\s+·\s+ref:\s*\S.*$/i, '')
-    .replace(/[*_`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[.:;]+$/, '')
-    .toLowerCase();
-}
+  Renders the tracker from the stores (inbox, phases, logbook,
+  park) and writes it to <root>/.hivemind/keeper-report.md,
+  printing the same text to stdout. --status and --store were
+  removed with the zones (P9 task 4): the tracker derives
+  everything itself — no source overrides.
 
-function sameAsk(a, b) {
-  const x = normItem(a), y = normItem(b);
-  return x === y || x.includes(y) || y.includes(x);
-}
-
-function zoneItems(zoneText) {
-  const items = [];
-  let cur = null;
-  for (const raw of zoneText.split('\n')) {
-    const line = raw.trim();
-    if (line === '' || line === '(none)') {
-      if (cur !== null) { items.push(cur); cur = null; }
-    } else if (line.startsWith('(') && cur === null) {
-      // zone note (e.g. placeholder) — not an ask
-    } else if (/^\d+\.\s/.test(line) || /^- /.test(line)) {
-      if (cur !== null) items.push(cur);
-      cur = line.replace(/^\d+\.\s*/, '').replace(/^- /, '');
-    } else if (cur !== null) {
-      cur += ' ' + line; // wrapped continuation line
-    }
-  }
-  if (cur !== null) items.push(cur);
-  return items;
-}
-
-function mergeNeeds(derived, oldZone) {
-  const kept = [];
-  for (const old of zoneItems(oldZone)) {
-    if (!derived.some((d) => sameAsk(d, old))) kept.push(old);
-  }
-  const all = [...derived, ...kept];
-  return all.length === 0
-    ? '(none)'
-    : all.map((t, i) => `${i + 1}. ${t}`).join('\n');
-}
-
-const REPORT_USAGE = `bee report — regenerate the keeper report (ADR-008 zones)
-
-usage: bee report [--check] [--status <path>] [--report <path>]
-                  [--store <path>]
-
-  Merges open keeper asks (from the inbox store; status bullets
-  only when the store is absent) into the keeper report,
-  preserving the keeper's own zone verbatim and merging the
-  agent zones. --check prints the report it would write.
+  In flight          the phase list's in-progress row + that
+                     phase's plan task states (bee task show
+                     parsing); no plan linked → said so
+  Done since         logbook entries newer than the last walk
+                     stamp (.hivemind/report-walk.toon, written by
+                     'bee report review'; absent stamp = all
+                     entries, capped at the 20 newest)
+  Needs the keeper  inbox items addressed keeper, keeper-origin
+                     pinned first, ages shown
+  Next               the first planned phase row + open parked
+                     items naming a phase (P<n> / phase <n>)
 
 flags:
-  --check         never write; print the merged report
-  --status <path> status file (default .hivemind/status.md)
+  --check         never write; print the tracker
   --report <path> report file (default .hivemind/keeper-report.md)
-  --store <path>  inbox store (default .hivemind/inbox.toon)
 `;
 
 function reportUsageErr(e) {
@@ -1045,112 +907,247 @@ function reportUsageErr(e) {
   return { code: 1, out: '', err: msg + '\n\n' + REPORT_USAGE };
 }
 
+// P9 task 4 — the tracker's section builders. Everything
+// derives from stores under the repo root; a broken store fails
+// loud (exit 1 naming it), a missing one reads as empty.
+
+// Phase rows across the phase lists (byte-sorted files,
+// TEMPLATE.md never a board — the scan rule phaseRowFind
+// applies), file-then-line order. Rows follow the 7-column
+// template (>=9 cells after the split); anything else is not a
+// row. A missing or unreadable phases dir reads as no rows.
+function phaseRowsCollect(root) {
+  const dir = path.join(root, '.hivemind', 'phases');
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch (e) {
+    return []; // no board — phase-derived sections render none
+  }
+  const rows = [];
+  for (const name of names.filter((x) => x !== 'TEMPLATE.md').sort()) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(dir, name), 'utf8');
+    } catch (e) { continue; } // unreadable — not a board candidate
+    for (const line of text.split('\n')) {
+      if (!/^\| P\d+ \|/.test(line)) continue;
+      const cells = line.split('|').map((c) => c.trim());
+      if (cells.length < 9) continue;
+      rows.push({
+        id: cells[1],
+        desc: cells[2],
+        status: cells[3],
+        plans: [...cells[5].matchAll(/\.hivemind\/plans\/[^\s`|]+/g)]
+          .map((m) => m[0]),
+      });
+    }
+  }
+  return rows;
+}
+
+// A plan's task states — the same ledger/checkbox parsing
+// `bee task show` runs. Returns { lines } or { err }; a broken
+// plan degrades to note lines under the phase row, never a
+// failed render.
+function planTaskLines(planPath) {
+  const r = readPlanFor('report', planPath);
+  if (r.err) return { err: r.err };
+  const ledger = parseTaskLedger(r.lines, r.range, r.planPath);
+  if (ledger.err) return { err: ledger.err };
+  if (r.header.checks.length === 0) {
+    return { err: `bee report: ${r.planPath} declares no checks: ` +
+      'block — no task states to show\n' };
+  }
+  const lines = [];
+  for (const ch of r.header.checks) {
+    const section = taskSectionRange(r.lines, ch.n);
+    const stats = section
+      ? taskCheckboxStats(r.lines, section) : { total: 0, checked: 0 };
+    const entries = ledger.byTask.get(ch.n) ?? [];
+    const state = taskCurrentState(entries, stats);
+    const rawTitle = section
+      ? (/^## Task \d+: ?(.*)$/.exec(r.lines[section.start])?.[1] ?? '')
+        .trim()
+      : 'no task section in body';
+    lines.push(`${ch.id} · ${state} · ${stats.checked}/${stats.total}` +
+      ` steps · ${truncText(rawTitle, 48)}`);
+  }
+  return { lines };
+}
+
+// ## In flight — the in-progress row plus its plan's task
+// states (indented under the row; `no plan linked` without
+// one).
+function trackerInFlight(root) {
+  const row = phaseRowsCollect(root)
+    .find((r) => r.status === 'in-progress');
+  if (!row) return 'none';
+  const lines = [`${row.id} · ${row.desc}`];
+  const pushPlan = (planRel, indent) => {
+    const t = planTaskLines(path.resolve(root, planRel));
+    if (t.err) {
+      lines.push(...t.err.replace(/\n+$/, '').split('\n')
+        .map((l) => indent + l));
+    } else {
+      lines.push(...t.lines.map((l) => indent + l));
+    }
+  };
+  if (row.plans.length === 0) {
+    lines.push('  no plan linked');
+  } else if (row.plans.length === 1) {
+    pushPlan(row.plans[0], '  ');
+  } else {
+    for (const p of row.plans) {
+      lines.push('  ' + p);
+      pushPlan(p, '    ');
+    }
+  }
+  return lines.join('\n');
+}
+
+// ## Done since — task-tier logbook entries (the index's scope)
+// newer than the last walk stamp. The stamp is `bee report
+// review`'s write (P9 task 5) — read-only here; an absent or
+// undatable stamp counts every entry. Capped at the 20 newest,
+// `… and N more` beyond.
+function trackerDoneSince(root) {
+  const wr = readToonStore(
+    path.join(root, '.hivemind', 'report-walk.toon'), 'bee report');
+  if (wr.err) return { err: wr.err };
+  let stampMs = null;
+  const walk = wr.items[0] && wr.items[0].walk;
+  if (walk !== undefined) {
+    const t = Date.parse(walk);
+    if (!Number.isNaN(t)) stampMs = t;
+  }
+  const dir = path.join(root, '.hivemind', 'logbook');
+  let names;
+  try {
+    names = fs.readdirSync(dir).sort();
+  } catch (e) {
+    return { text: 'none' }; // no logbook — nothing done yet
+  }
+  const entries = [];
+  for (const name of names) {
+    if (!LOGBOOK_TASK_RE.test(name)) continue;
+    let fields = {};
+    try {
+      const b = entryBlockOf(
+        fs.readFileSync(path.join(dir, name), 'utf8'));
+      if (b) fields = b.fields;
+    } catch (e) { /* unreadable — every field renders '-' */ }
+    const t = Date.parse(fields.date ?? '');
+    entries.push({ name, role: fields.role ?? '-',
+      date: fields.date ?? '-', verdict: fields.verdict ?? '-',
+      t: Number.isNaN(t) ? null : t });
+  }
+  const hits = stampMs === null ? entries
+    : entries.filter((e) => e.t !== null && e.t > stampMs);
+  hits.sort((a, b) => {
+    const ka = a.t ?? -Infinity, kb = b.t ?? -Infinity;
+    if (ka !== kb) return kb - ka; // newest first, undated last
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  });
+  if (hits.length === 0) return { text: 'none' };
+  const CAP = 20;
+  const lines = hits.slice(0, CAP)
+    .map((e) => `${e.name} · ${e.role} · ${e.date} · ${e.verdict}`);
+  if (hits.length > CAP) lines.push(`… and ${hits.length - CAP} more`);
+  return { text: lines.join('\n') };
+}
+
+// ## Needs the keeper — open items addressed keeper, in the
+// rendered region view's line shape verbatim (ages, origin
+// pinning, refs) so the tracker and the status region always
+// agree.
+function trackerNeedsKeeper(inboxPath) {
+  const r = readInbox(inboxPath);
+  if (r.err) return { err: r.err };
+  const open = r.items.filter(
+    (it) => it.addressee === 'keeper' && it.state !== 'done');
+  if (open.length === 0) return { text: 'none' };
+  return { text: inboxRenderView(open) };
+}
+
+// ## Next — the first planned row plus open parked items whose
+// item or context names a phase (P<n> / phase <n>).
+function trackerNext(root) {
+  const lines = [];
+  const planned = phaseRowsCollect(root)
+    .find((r) => r.status === 'planned');
+  if (planned) lines.push(`${planned.id} · ${planned.desc}`);
+  const pr = readToonStore(
+    path.join(root, '.hivemind', 'memory', 'parking-lot.toon'),
+    'bee report');
+  if (pr.err) return { err: pr.err };
+  for (const it of pr.items) {
+    if (parkIsResolved(it)) continue;
+    const names = `${it.item ?? ''} ${it.context ?? ''}`;
+    if (!/(?:\bP\d+\b|\bphase\s+\d+\b)/i.test(names)) continue;
+    const unpark = it['unpark-when'] && it['unpark-when'] !== '-'
+      ? ` · unpark: ${it['unpark-when']}` : '';
+    lines.push(`${it.id} · ${ageOf(it.opened)} · ${it.item ?? '-'}${unpark}`);
+  }
+  if (lines.length === 0) return { text: 'none' };
+  return { text: lines.join('\n') };
+}
+
 function cmdReport(rest) {
   if (rest[0] === 'help') {
     return { code: 0, out: REPORT_USAGE, err: '' };
   }
   const f = flags(rest, {
     check: { type: 'boolean' },
-    status: { type: 'string' },
     report: { type: 'string' },
-    store: { type: 'string' },
   });
   if (f.error) {
     return reportUsageErr(f.error);
   }
-  let statusPath;
   let reportPath;
-  if (f.values.status) statusPath = path.resolve(f.values.status);
-  if (f.values.report) reportPath = path.resolve(f.values.report);
-  if (statusPath === undefined || reportPath === undefined) {
-    // Defaulting only — explicit flags bypass the guard (ruling b).
-    const rootDefault = perRepoRoot('report');
-    if (rootDefault.err) {
-      return { code: 1, out: '', err: rootDefault.err };
+  let root;
+  if (f.values.report) {
+    // Explicit target, guard-free (IN-010 ruling b); the stores
+    // still resolve to the current repo.
+    reportPath = path.resolve(f.values.report);
+    const r = spawnSync('git', ['rev-parse', '--show-toplevel'],
+      { cwd: process.cwd(), encoding: 'utf8' });
+    root = r.status === 0 ? r.stdout.trim() : process.cwd();
+  } else {
+    // Defaulting only — an explicit --report bypasses the guard.
+    const pr = perRepoRoot('report');
+    if (pr.err) {
+      return { code: 1, out: '', err: pr.err };
     }
-    if (statusPath === undefined) {
-      statusPath = path.join(rootDefault.root, '.hivemind', 'status.md');
-    }
-    if (reportPath === undefined) {
-      reportPath = path.join(rootDefault.root, '.hivemind',
-        'keeper-report.md');
-    }
+    root = pr.root;
+    reportPath = path.join(root, '.hivemind', 'keeper-report.md');
   }
-  const repoRoot = path.resolve(path.dirname(statusPath), '..');
-
-  let statusText;
-  try {
-    statusText = fs.readFileSync(statusPath, 'utf8');
-  } catch (e) {
+  const needs = trackerNeedsKeeper(
+    path.join(root, '.hivemind', 'inbox.toon'));
+  if (needs.err) {
     return { code: 1, out: '',
-      err: `bee report: cannot read ${statusPath}: ${e.message}\n` };
+      err: 'bee report: ' + needs.err.replace(/^bee inbox: /, '') };
   }
+  const done = trackerDoneSince(root);
+  if (done.err) return { code: 1, out: '', err: done.err };
+  const next = trackerNext(root);
+  if (next.err) return { code: 1, out: '', err: next.err };
 
-  const oldText = fs.existsSync(reportPath)
-    ? fs.readFileSync(reportPath, 'utf8')
-    : null;
-  const parsed = oldText !== null ? splitZones(oldText) : null;
-  if (oldText !== null && parsed === null) {
-    return {
-      code: 1, out: '',
-      err: `bee report: ${reportPath} is missing or mis-orders a zone ` +
-           `heading; refusing to write — hand-fix first\n`,
-    };
-  }
-
-  // Needs-the-keeper derivation: the inbox store whenever it
-  // exists; status bullets only when the store is absent.
-  const storePath = f.values.store
-    ? path.resolve(f.values.store)
-    : path.join(repoRoot, '.hivemind', 'inbox.toon');
-  const sr = readInbox(storePath);
-  if (sr.err) {
-    return { code: 1, out: '',
-      err: 'bee report: ' + sr.err.replace(/^bee inbox: /, '') };
-  }
-  const storeAsks = inboxKeeperAsks(sr.items, repoRoot);
-  // Source of truth = the store whenever it exists (review r1
-  // blocking fix): deriving from it even when zero keeper asks are
-  // open — falling back only when the store is absent (pre-
-  // migration) never lets the rendered region's non-keeper view
-  // bullets leak into Needs the keeper.
-  const fromStore = fs.existsSync(storePath);
-  const derived = fromStore ? storeAsks
-    : queueBullets(statusText).map((b) => absolutize(b, repoRoot));
-  const source = fromStore ? '.hivemind/inbox.toon' : '.hivemind/status.md';
-
-  const zones = parsed !== null
-    ? parsed.zones
-    : {
-      "Keeper's list":
-        "(the keeper's come-back items — add on the keeper's word)",
-      'Needs the keeper': '(none)',
-      'Changed since last report': '(none)',
-      'Worth a sample': '(none)',
-    };
-  const header = parsed !== null
-    ? parsed.header.replace(
-        /\*\*Generated:\*\*[^\n]*(?:\n(?!\s*$|\*\*|#)[^\n]*)*(?:\n\*\*Source:\*\*[^\n]*)?$/m,
-        `**Generated:** ${stamp()} by bee report (merge regen) · ` +
-        `**Source:** \`${source}\``)
-    : freshHeader(source).replace('{STAMP}', stamp());
-
-  zones['Needs the keeper'] = mergeNeeds(
-    derived, zones['Needs the keeper']);
-
-  const out = header.replace(/\n+$/, '') + '\n\n' + renderZones(zones);
+  const out =
+    `# Keeper tracker — ${path.basename(root)}\n\n` +
+    `**Generated:** ${stamp()} by bee report · ` +
+    '**Source:** the stores (inbox, phases, logbook, park)\n\n' +
+    `## In flight\n\n${trackerInFlight(root)}\n\n` +
+    `## Done since\n\n${done.text}\n\n` +
+    `## Needs the keeper\n\n${needs.text}\n\n` +
+    `## Next\n\n${next.text}\n`;
   if (f.values.check) {
     return { code: 0, out, err: '' };
   }
   fs.mkdirSync(path.dirname(reportPath), { recursive: true });
   announceWrite(reportPath);
   atomicWrite(reportPath, out);
-  return {
-    code: 0,
-    out: `bee report: wrote ${reportPath}\n` +
-      `next: surface ${reportPath} to the keeper\n`,
-    err: '',
-  };
+  return { code: 0, out, err: '' };
 }
 
 // ---- inbox (P4 — .hivemind/inbox.toon, agent-primary TOON store) ----

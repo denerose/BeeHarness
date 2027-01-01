@@ -85,16 +85,15 @@ test('store commands refuse outside a .hivemind repo', () => {
   }
 });
 
-test('explicit path flags bypass the .hivemind guard', () => {
+test('explicit --report bypasses the .hivemind guard', () => {
   const dir = tmp();
   try {
-    fs.writeFileSync(path.join(dir, 'st.md'),
-      '# Status\n\n## Notes\n\n- flag bypass\n');
-    const r = bee(dir, ['report', '--status', 'st.md',
-      '--report', 'out.md']);
+    // --status/--store were removed with the zones (P9 task 4);
+    // --report is the tracker's one path flag and stays guard-free
+    const r = bee(dir, ['report', '--report', 'out.md']);
     assert.equal(r.status, 0, r.stderr);
     assert.ok(fs.existsSync(path.join(dir, 'out.md')),
-      'all-explicit flags write without a local .hivemind');
+      'an explicit --report writes without a local .hivemind');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
