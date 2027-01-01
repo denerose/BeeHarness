@@ -64,10 +64,20 @@ function announceWrite(target) {
   if (CLI_MODE) process.stdout.write(`bee: writing ${target}\n`);
 }
 
+// P9 task 5 — report review emits its digest as it goes: the
+// walk stamp's write (announced) must FOLLOW the emitted digest,
+// and the regen reminder must print after the stamp — ordering a
+// returned `out` blob cannot express. In-process imports stay
+// silent, matching announceWrite's gate.
+function emitNow(text) {
+  if (CLI_MODE) process.stdout.write(text);
+}
+
 const USAGE = `bee ${VERSION} — BeeHarness CLI
 
 usage:
   bee report [--check] [--report <path>]
+             | review [--stale [<days>]] [--stale-days <n>]
   bee init   [--check] [--settings <path>] [--machine <dir>] [--repo <dir>]
   bee inbox  [list [--for <addressee>] [--full]]
              | add <addressee> <text> [--origin <role>] [--ref <path>]
@@ -877,6 +887,7 @@ function queueBullets(statusText) {
 const REPORT_USAGE = `bee report — the keeper tracker, derived from the stores
 
 usage: bee report [--check] [--report <path>]
+       bee report review [--stale [<days>]] [--stale-days <n>]
 
   Renders the tracker from the stores (inbox, phases, logbook,
   park) and writes it to <root>/.hivemind/keeper-report.md,
@@ -896,9 +907,25 @@ usage: bee report [--check] [--report <path>]
   Next               the first planned phase row + open parked
                      items naming a phase (P<n> / phase <n>)
 
+  review walks the keeper section: every inbox item addressed
+  keeper (keeper-origin pinned first) as IN-<id> · <age> · <text>
+  with indented cross-references under each — parking ids with
+  their state, commit refs — plus resolution candidates where
+  evidence exists (a referenced PL-* is resolved in the park
+  store, or a named P<n>/phase row is done). Items older than
+  the stale threshold gain ' · STALE (<n>d)' — flags only,
+  nothing dropped; the threshold defaults to 30 days, --stale
+  [<days>] / --stale-days <n> calibrate it. After the digest the
+  walk stamp is written (.hivemind/report-walk.toon) so Done
+  since counts from this walk. Resolutions are never performed
+  here — they run through the store commands, on the keeper's
+  word.
+
 flags:
-  --check         never write; print the tracker
-  --report <path> report file (default .hivemind/keeper-report.md)
+  --check           never write; print the tracker
+  --report <path>   report file (default .hivemind/keeper-report.md)
+  --stale [<days>]  review: stale threshold in days (default 30)
+  --stale-days <n>  review: the stale threshold, named form
 `;
 
 function reportUsageErr(e) {
@@ -1093,9 +1120,177 @@ function trackerNext(root) {
   return { text: lines.join('\n') };
 }
 
+// ---- report review (P9 task 5 — the walk) --------------------------
+// Walks the tracker's keeper section and prints a digest: every
+// inbox item addressed keeper (keeper-origin pinned first, ages
+// in days), indented cross-references under each (parked ids
+// with their state, commit refs), resolution candidates where
+// evidence exists. Then stamps .hivemind/report-walk.toon so the
+// tracker's Done-since counts from this walk. Resolutions are
+// NEVER performed here — the digest closes on the reminder, and
+// the store commands run them on the keeper's word.
+
+const REVIEW_REMINDER =
+  'resolutions run through the store commands ' +
+  '(bee inbox done --note, bee park resolve) — ' +
+  "the keeper's word, recorded.";
+
+const WALK_HEADER =
+  '# report walk stamp — the last bee report review run; ' +
+  'bee report reads it for Done since';
+
+const PARK_ID_RE = /\bPL-(?:[A-Z]+-)?\d+/g;
+const COMMIT_RE = /\b[0-9a-f]{7,40}\b/g;
+const PHASE_RE = /\b(?:p(\d+)|phase\s+(\d+))\b/gi;
+
+// Age in whole days (the walk's granularity); null when the
+// opened stamp is undatable.
+function ageInDays(iso) {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+}
+
+// Cross-reference and candidate lines under one digest item,
+// text order within each class, ids deduped. Unknown PL ids
+// still show (a reference the store cannot back is itself a
+// finding); phase candidates fire only on a `done` row.
+function reviewRefLines(text, parkItems, phaseRows) {
+  const lines = [];
+  const seenPark = new Set();
+  for (const m of text.matchAll(PARK_ID_RE)) {
+    const pid = m[0];
+    if (seenPark.has(pid)) continue;
+    seenPark.add(pid);
+    const hit = parkItems.find((p) => p.id === pid);
+    const state = !hit ? 'unknown'
+      : parkIsResolved(hit) ? 'resolved' : 'parked';
+    lines.push(`  ${pid} · ${state}`);
+    if (hit && parkIsResolved(hit)) {
+      lines.push(`  resolution candidate: ${pid} resolved`);
+    }
+  }
+  const seenCommit = new Set();
+  for (const m of text.matchAll(COMMIT_RE)) {
+    if (seenCommit.has(m[0])) continue;
+    seenCommit.add(m[0]);
+    lines.push(`  ${m[0]} · commit`);
+  }
+  const seenPhase = new Set();
+  for (const m of text.matchAll(PHASE_RE)) {
+    const pid = 'P' + (m[1] ?? m[2]);
+    if (seenPhase.has(pid)) continue;
+    seenPhase.add(pid);
+    const row = phaseRows.find((r) => r.id === pid);
+    if (row && row.status === 'done') {
+      lines.push(`  resolution candidate: ${pid} done`);
+    }
+  }
+  return lines;
+}
+
+function reportReview(args) {
+  // --stale [<days>] carries an optional value — parseArgs has no
+  // such shape, so the scan is manual; --stale-days <n> is the
+  // named calibration. Stale flagging itself is always on (the
+  // walk's job); the flags only set the threshold, default 30.
+  // Anything left after the scan is unknown to review and errors
+  // through the strict flags() check.
+  let staleDays = 30;
+  const rest = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--stale') {
+      const nxt = args[i + 1];
+      if (nxt !== undefined && /^\d+$/.test(nxt)) {
+        staleDays = Number(nxt);
+        i++;
+      }
+    } else if (a === '--stale-days') {
+      const nxt = args[i + 1];
+      if (nxt === undefined || !/^\d+$/.test(nxt)) {
+        return reportUsageErr(
+          'bee report review: --stale-days needs a number');
+      }
+      staleDays = Number(nxt);
+      i++;
+    } else {
+      rest.push(a);
+    }
+  }
+  const f = flags(rest, {});
+  if (f.error) return reportUsageErr(f.error);
+  const pr = perRepoRoot('report review');
+  if (pr.err) return { code: 1, out: '', err: pr.err };
+  const root = pr.root;
+  const ir = readInbox(path.join(root, '.hivemind', 'inbox.toon'));
+  if (ir.err) {
+    return { code: 1, out: '',
+      err: 'bee report review: ' +
+        ir.err.replace(/^bee inbox: /, '') };
+  }
+  const kr = readToonStore(
+    path.join(root, '.hivemind', 'memory', 'parking-lot.toon'),
+    'bee report review');
+  if (kr.err) return { code: 1, out: '', err: kr.err };
+  const phaseRows = phaseRowsCollect(root);
+
+  const items = ir.items.filter(
+    (it) => it.addressee === 'keeper' && it.state !== 'done');
+  const age = (it) => Date.parse(it.opened) || 0;
+  const ordered = [
+    ...items.filter((it) => originOf(it) === 'keeper')
+      .sort((a, b) => age(a) - age(b)),
+    ...items.filter((it) => originOf(it) !== 'keeper')
+      .sort((a, b) => age(a) - age(b)),
+  ];
+
+  const blocks = ordered.map((it) => {
+    const days = ageInDays(it.opened);
+    let line =
+      `${it.id} · ${days === null ? '?' : days + 'd'} · ${it.text}`;
+    if (days !== null && days > staleDays) {
+      line += ` · STALE (${days}d)`;
+    }
+    return [line, ...reviewRefLines(it.text ?? '', kr.items, phaseRows)]
+      .join('\n');
+  });
+  let digest = `# Review walk — ${path.basename(root)}\n\n`;
+  digest += blocks.length > 0 ? blocks.join('\n\n') + '\n\n'
+    : 'none addressed keeper\n\n';
+  digest += REVIEW_REMINDER + '\n';
+  // Emit FIRST — the stamp write follows the emitted digest, the
+  // regen reminder prints after the stamp (the plan's order).
+  emitNow(digest);
+
+  const walkPath = path.join(root, '.hivemind', 'report-walk.toon');
+  const wr = readToonStore(walkPath, 'bee report review');
+  if (wr.err) return { code: 1, out: '', err: wr.err };
+  const walkItem = wr.items[0] ?? {};
+  walkItem.walk = isoStampLocal();
+  announceWrite(walkPath);
+  try {
+    atomicWrite(walkPath,
+      renderToonStore([walkItem], ['walk'], WALK_HEADER));
+  } catch (e) {
+    return { code: 1, out: '',
+      err: `bee report review: cannot write ${walkPath}: ` +
+        `${e.message}\n` };
+  }
+  return { code: 0,
+    out: 'regen: run bee report — Done since now counts from ' +
+      'this walk\n',
+    err: '' };
+}
+
 function cmdReport(rest) {
   if (rest[0] === 'help') {
     return { code: 0, out: REPORT_USAGE, err: '' };
+  }
+  // P9 task 5 — the walk rides the tracker's command, dispatched
+  // before flag parsing (a bare subcommand word is not a flag).
+  if (rest[0] === 'review') {
+    return reportReview(rest.slice(1));
   }
   const f = flags(rest, {
     check: { type: 'boolean' },
