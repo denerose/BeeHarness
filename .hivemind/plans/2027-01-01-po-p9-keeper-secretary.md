@@ -74,6 +74,7 @@ task-3: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind
 task-4: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task4-verify-r1.md
 task-6: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task6-verify-r1.md
 task-5: done 2027-01-01T16:25:52+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task5-verify-r1.md
+task-7: done 2027-01-01T16:33:20+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task7-verify-r2.md
 -->
 
 ## Task 1: keeper-origin class — pinned in every inbox view
@@ -613,12 +614,12 @@ Behavior spec:
 .pi/handoff-*.md
 ```
 
-- [ ] Step: file the live-message inbox items (migration), record dispositions.
-- [ ] Step: write the `.gitignore` above; `git rm --cached` each now-ignored tracked path.
-- [ ] Step: sync `scripts/structure.map` (spec above); run `bash scripts/structure-check.sh .` — 0 findings.
-- [ ] Step: run `git check-ignore .hivemind/keeper-report.md .hivemind/status.md .hivemind/memory/memory.toon .hivemind/report-walk.toon` — all ignored.
-- [ ] Step: run the full suite — no test depends on those paths being tracked (grep tests for `keeper-report`/`status.md` tracked-assumptions first; minimums: ≥ 0 hits outside the cwd-store tests' tmp fixtures).
-- [ ] Commit: `untrack derived views and fluid stores per commit-record map`
+- [x] Step: file the live-message inbox items (migration), record dispositions.
+- [x] Step: write the `.gitignore` above; `git rm --cached` each now-ignored tracked path.
+- [x] Step: sync `scripts/structure.map` (spec above); run `bash scripts/structure-check.sh .` — 0 findings.
+- [x] Step: run `git check-ignore .hivemind/keeper-report.md .hivemind/status.md .hivemind/memory/memory.toon .hivemind/report-walk.toon` — all ignored.
+- [x] Step: run the full suite — no test depends on those paths being tracked (grep tests for `keeper-report`/`status.md` tracked-assumptions first; minimums: ≥ 0 hits outside the cwd-store tests' tmp fixtures).
+- [x] Commit: `untrack derived views and fluid stores per commit-record map`
 
 ## Task 8: design pick-up gains the snapshot commit
 
