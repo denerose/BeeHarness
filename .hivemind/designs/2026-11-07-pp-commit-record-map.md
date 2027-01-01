@@ -22,12 +22,9 @@ are banned — a class is in or it is out.
 
 ## IN (with the case, one line each)
 
-- **Product, law, ADRs, designs, plans, phases** — the record
-  itself; consolidation deletes superseded text with git as the
-  only archive; phase rows cite plans/designs as source of truth.
-- **TOON stores** (inbox, parking, memory, glossary) — durable
-  state, not ephemera: deferred decisions, durable lessons; git is
-  the only backup on one machine.
+- **Product, law, ADRs, phases** — the record itself; the ADRs are
+  the keeper's why-record, written rarely on the keeper's word;
+  phase rows are PO's queue.
 - **The logbook** — the one ephemeral-flavored IN: the task-branch
   diff is the review artifact (ADR-012) and the dispatcher boundary
   reads evidence through git, never through worktree disk
@@ -40,16 +37,37 @@ are banned — a class is in or it is out.
 
 - **keeper-report.md** — derived view; regenerable; its durable
   content lives in the stores.
-- **status.md** — transient cross-role notes; durable content lands
-  in real homes. PREREQUISITE (ruled): becomes a CLI-protected
-  structured store (single-writer discipline via `bee`; renders
-  derive) before leaving git — that controls concurrent cross-tab
-  writes. Untracked files are immune to the sweep hazard.
-- **suggestions/ including planned/** — scaffolding by design
-  (file → outcome lands in law/notes → file deletes); inventory
-  notes carry the content summaries.
-- **.pi/handoff-*** — each rewrite supersedes; successors read
-  disk.
+- **status.md** — transient state; becomes a CLI-protected
+  structured store first (single-writer via `bee`), then untracked.
+- **suggestions/ including planned/** — scaffolding by design;
+  inventory notes carry the content summaries.
+- **.pi/handoff-*** — each rewrite supersedes; successors read disk.
+- **PP's memory store (REVISED 2027-01-01, keeper ruling: PP exists
+  locally — "you only exist locally")** — the store is working
+  memory, not a record; its durability path is graduation into
+  law, not git. Machine loss takes the lessons; accepted.
+
+## Designs — REVISED (keeper ruling, 2027-01-01): local-fluid,
+committed at pickup
+
+Live design notes are untracked and fluid while PP works (zero
+commits during design sessions — the clash elimination). When a
+phase consumes one, the PICKUP step commits a snapshot and stamps
+it: the hash pin works on the snapshot, and drift detection gets
+stronger (the local file vs the pinned commit shows exactly what
+evolved since pickup). Pre-pickup history of drafts is not kept —
+nothing consumed a draft. Consolidation archives superseded text
+in the note itself (locally) instead of relying on git history.
+Execution: the gitignore sweep + `bee design pick-up` gaining the
+snapshot commit are P9 build work.
+
+## Historical (superseded by the 2027-01-01 revision)
+
+The original 2026-11-07 IN list included the TOON stores as
+"durable state" — overturned by the local-existence frame: the
+stores that matter to OTHERS ride the classes above; PP's own
+store is local. The deferred P8 sweep (gitignore status/report/
+suggestions/handoffs) is superseded by this fuller shape.
 
 Accepted costs: last-write-wins on concurrent status writes
 (transitional — the structured store replaces the hand-edited
