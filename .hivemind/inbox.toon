@@ -196,9 +196,9 @@ addressee: keeper
 origin: project-orchestrator
 ref: .hivemind/suggestions/2027-01-01-po-worktree-local-fluid-hydration.md
 text: new hindsight suggestion: 2027-01-01-po-worktree-local-fluid-hydration.md
-state: open
+state: taken
 opened: 2027-01-01T20:46:05+11:00
-taken: -
+taken: 2027-01-01T21:29:16+11:00
 done: -
 
 id: IN-020
@@ -206,9 +206,9 @@ addressee: keeper
 origin: project-orchestrator
 ref: .hivemind/suggestions/2027-01-01-po-decision-inventory-provenance.md
 text: new hindsight suggestion: 2027-01-01-po-decision-inventory-provenance.md
-state: open
+state: taken
 opened: 2027-01-01T20:46:05+11:00
-taken: -
+taken: 2027-01-01T21:29:16+11:00
 done: -
 
 id: IN-021
@@ -216,9 +216,9 @@ addressee: keeper
 origin: project-orchestrator
 ref: .hivemind/suggestions/2027-01-01-po-close-bootstrap.md
 text: new hindsight suggestion: 2027-01-01-po-close-bootstrap.md
-state: open
+state: taken
 opened: 2027-01-01T20:46:05+11:00
-taken: -
+taken: 2027-01-01T21:29:16+11:00
 done: -
 
 id: IN-022
@@ -226,9 +226,9 @@ addressee: keeper
 origin: project-orchestrator
 ref: .hivemind/suggestions/2027-01-01-po-empty-reviewer-evidence.md
 text: new hindsight suggestion: 2027-01-01-po-empty-reviewer-evidence.md
-state: open
+state: taken
 opened: 2027-01-01T20:46:05+11:00
-taken: -
+taken: 2027-01-01T21:29:16+11:00
 done: -
 
 id: IN-023
