@@ -53,9 +53,12 @@ commit-record ruling were delivered into a drawer.
    as settled.
 5. **Bit-work delivery (the doorbell half)** — the inbox records
    small work; delivery to a RUNNING recipient is one command:
-   `paseo send <agent-id> "IN-N: <one line>"` (the researched
-   channel, `docs/research/paseo-session-messaging.md` — zero new
-   machinery). Classification: bug fixes, defects, and mechanical
+   `~/.local/bin/paseo send <agent-id> "IN-N: <one line>"` —
+   ALWAYS the absolute path: daemon-spawned agent sessions lack
+   `~/.local/bin` on PATH, so bare `paseo` fails as "command not
+   found" (verified twice — PO misread it as "no running peers"
+   and skipped its doorbell). Resolve agent ids with
+   `~/.local/bin/paseo ls --json`. Classification: bug fixes, defects, and mechanical
    landings of already-ruled lines are MAINTENANCE, not direction —
    deliverable agent-to-agent without the keeper; anything
    choosing between futures stays keeper-gated. LIVE NOW as PP

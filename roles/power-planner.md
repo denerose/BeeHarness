@@ -110,6 +110,8 @@ the mode doesn't survive context switches on vibes alone.
 
 ## Continuity protocol (this role's handoff/memory/compaction rules)
 
+- Read `bee inbox list --for power-planner` at session start; open
+  items are pending work.
 - **Thread-close (mid-session, either party triggers):** when a
   discussion thread completes — update the session log, offer durable
   bits for promotion (offer-first, one line), park new deferrals

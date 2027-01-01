@@ -101,6 +101,8 @@ them to a planner session.
 
 ## Continuity protocol
 
+- Read `bee inbox list --for project-orchestrator` at session start;
+  open items are pending work.
 - **Continuity fits the loop, not the generic session arc.**
   Dispatches keep this role's context flat — digest in, brief out.
   A mid-phase handoff is the failure mode, not the tool.
