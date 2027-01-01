@@ -48,6 +48,16 @@ commit-record ruling were delivered into a drawer.
    belongs in the handoff/pickup boot sequence or a rendered
    per-role view; the role-file version works regardless and blocks
    nothing.
+5. **Bit-work delivery (the doorbell half)** — the inbox records
+   small work; delivery to a RUNNING recipient is one command:
+   `paseo send <agent-id> "IN-N: <one line>"` (the researched
+   channel, `docs/research/paseo-session-messaging.md` — zero new
+   machinery). Standing practice: bug fixes, defects, and
+   mechanical landings of already-ruled lines are MAINTENANCE, not
+   direction — deliverable agent-to-agent without the keeper,
+   while anything choosing between futures stays keeper-gated.
+   KS gets the same sending right, awaiting the keeper's ruling
+   (marked here, not enacted).
 
 ## Feeds
 
