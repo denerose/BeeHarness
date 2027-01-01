@@ -5985,10 +5985,17 @@ function cmdWorktree(rest) {
   return worktreeAbandon(rest[1]);
 }
 
-if (process.argv[1] &&
-    import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const r = run(process.argv.slice(2));
-  if (r.out) process.stdout.write(r.out);
-  if (r.err) process.stderr.write(r.err);
-  process.exitCode = r.code;
+if (process.argv[1]) {
+  // argv[1] can be a symlink (documented install: ~/.local/bin/bee)
+  // while import.meta.url is the realpath — resolve argv[1] before
+  // comparing, else the CLI is a silent no-op through a link.
+  let invoked = process.argv[1];
+  try { invoked = fs.realpathSync(invoked); }
+  catch { /* keep the raw path; it cannot match anyway */ }
+  if (import.meta.url === pathToFileURL(invoked).href) {
+    const r = run(process.argv.slice(2));
+    if (r.out) process.stdout.write(r.out);
+    if (r.err) process.stderr.write(r.err);
+    process.exitCode = r.code;
+  }
 }
