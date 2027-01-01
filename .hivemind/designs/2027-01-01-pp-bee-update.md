@@ -1,9 +1,9 @@
 # Bee update — design note
 
 <!-- machine
-status: live
-phase: -
-hash: -
+status: picked-up
+phase: 12
+hash: 807a0bc
 merge: -
 -->
 
