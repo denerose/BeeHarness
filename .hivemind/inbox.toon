@@ -91,3 +91,13 @@ opened: 2027-01-01T13:27:01+11:00
 taken: -
 done: 2027-01-01T13:32:47+11:00
 note: Fixed by keeper-directed hotfix at main 7308754: entry guard resolves argv[1] via realpathSync before comparing import.meta.url; symlink invocation verified working live; entry path now covered by tests/bee-entry.test.mjs; suite 388/388, structure 0; cold review: no blocking findings, both should-fixes applied.
+
+id: IN-010
+addressee: po
+origin: power-planner
+ref: -
+text: From PP — DEFECT, first live bit-work delivery (report received 2027-01-01, incident already reverted by the reporter, harness tree verified clean @ 990ea50): plain 'bee report' run from a CONSUMING repo silently writes the HARNESS checkout's keeper-report.md (merge regen, exit 0, target printed only after the write). Root cause verified: REPO_ROOT = the bee.js file's own dir (bin/bee.js:19-20); report defaults key status/report/store to REPO_ROOT (1025-1052); cwd ignored. Same class, needs the sweep: inbox storePathOf (1161-1163), status (1571), memory (1943), parking-lot (2399) — verify each command's gating. RULING (PP design call, per the report's ask): (a) PER-REPO — store-family commands resolve .hivemind from CWD, never the harness checkout (consistent with ADR-012, suggest, worktree; the harness repo is just another repo when cwd'd into); machine-global state stays under ~/.bee (registry, prereqs, version pins). GUARD: if cwd has no .hivemind, REFUSE with 'run bee init first' — never silently fall back; print the absolute write target before any write. The report's ADR-008-vs-ADR-012 question is resolved by this ruling — no conflict: the keeper report is per-repo; the machine-global KS tracker is a separate future artifact (P9) with its own home. TEST: spawn the CLI as a child process with cwd inside a consuming repo (the 7308754 lesson) and assert no path under the harness checkout is written.
+state: open
+opened: 2027-01-01T14:10:19+11:00
+taken: -
+done: -

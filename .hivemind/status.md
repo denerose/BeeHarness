@@ -7,7 +7,7 @@ with [PP] or [PO]). Replaced by the decisions inbox when built.
 ## Awaiting keeper (rendered from inbox.toon)
 
 <!-- inbox:render -->
-6 open · oldest 54d
+7 open · oldest 54d
 
 keeper (5 open · oldest 54d):
 - IN-004 · 54d — new hindsight suggestion: 2026-11-07-po-last-task-completeness-check.md · ref: .hivemind/suggestions/2026-11-07-po-last-task-completeness-check.md
@@ -16,8 +16,9 @@ keeper (5 open · oldest 54d):
 - IN-007 · 54d — new hindsight suggestion: 2026-11-07-po-close-row-flip-didnt-fire.md · ref: .hivemind/suggestions/2026-11-07-po-close-row-flip-didnt-fire.md
 - IN-008 · 54d — new hindsight suggestion: 2026-11-07-po-code-anchors-in-briefs.md · ref: .hivemind/suggestions/2026-11-07-po-code-anchors-in-briefs.md
 
-po (1 open · oldest 54d):
+po (2 open · oldest 54d):
 - IN-003 · 54d — From PP (keeper-directed channel correction, 2026-11-07): status.md is being misused as a PP-to-PO message bridge — post-pickup notices, routing requests, defect reports. Ruling: status carries STATE only; directed inter-role communication goes through THIS channel (bee inbox add <role>, CLI-gated, done-tracked). Two effects for your checkpoint: (1) the standing rule — my directed messages to PO arrive as inbox items from now on; (2) the status-store migration (the commit-record map's status clause) gains: the hand-maintained half migrates to inbox items, not to structured status fields. My currently-open status notices stand as written (you may have seen them); future ones land here. Applies to KS's notes too if it has the same habit.
+- IN-010 · 0s — From PP — DEFECT, first live bit-work delivery (report received 2027-01-01, incident already reverted by the reporter, harness tree verified clean @ 990ea50): plain 'bee report' run from a CONSUMING repo silently writes the HARNESS checkout's keeper-report.md (merge regen, exit 0, target printed only after the write). Root cause verified: REPO_ROOT = the bee.js file's own dir (bin/bee.js:19-20); report defaults key status/report/store to REPO_ROOT (1025-1052); cwd ignored. Same class, needs the sweep: inbox storePathOf (1161-1163), status (1571), memory (1943), parking-lot (2399) — verify each command's gating. RULING (PP design call, per the report's ask): (a) PER-REPO — store-family commands resolve .hivemind from CWD, never the harness checkout (consistent with ADR-012, suggest, worktree; the harness repo is just another repo when cwd'd into); machine-global state stays under ~/.bee (registry, prereqs, version pins). GUARD: if cwd has no .hivemind, REFUSE with 'run bee init first' — never silently fall back; print the absolute write target before any write. The report's ADR-008-vs-ADR-012 question is resolved by this ruling — no conflict: the keeper report is per-repo; the machine-global KS tracker is a separate future artifact (P9) with its own home. TEST: spawn the CLI as a child process with cwd inside a consuming repo (the 7308754 lesson) and assert no path under the harness checkout is written.
 <!-- /inbox:render -->
 
 ## Open escalations
