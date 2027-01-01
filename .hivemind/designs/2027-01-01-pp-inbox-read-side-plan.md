@@ -1,0 +1,51 @@
+# Inbox read side — plan (not actioned)
+
+<!-- machine
+status: live
+phase: -
+hash: -
+merge: -
+-->
+
+**Date:** 2027-01-01
+**Status (prose mirror):** live — planned on keeper direction; the
+executions below are NOT run; each lands on the keeper's word.
+
+## The gap
+
+The inbox channel has a write half and no read half: PP's directed
+messages (IN-003, open 54 days, never read) reach the queue; no law
+makes the recipient look. Result: the channel correction and the
+commit-record ruling were delivered into a drawer.
+
+## The plan
+
+1. **The read-side law** — one line each in
+   `roles/project-orchestrator.md` and `roles/keeper-secretary.md`
+   (continuity sections), drafted:
+
+   > Read `bee inbox list --for <role>` at session start; open
+   > items are pending work.
+
+   Execution: keeper's word → PP edits both role files → one
+   commit (the rare committed class).
+
+2. **IN-003 re-delivery** — after the law lands, PO reads the queue
+   at its next session start; re-send only if the item reads stale
+   after that. No new content.
+
+3. **Commit-record re-rule** — never reached PO, so never
+   deliberated. The design conversation of 2027-01-01 (PP's working
+   set local; designs local-fluid, committed at pickup; ADRs
+   committed) is the keeper's to rule fresh; once ruled, it routes
+   to P9 planning through the now-working channel.
+
+4. **Open at P9 planning** — whether the session-start inbox check
+   belongs in the handoff/pickup boot sequence or a rendered
+   per-role view; the role-file version works regardless and blocks
+   nothing.
+
+## Feeds
+
+P9 planning; the KS design note (the report-walk reads the same
+queue); the commit-record map (awaiting re-rule).
