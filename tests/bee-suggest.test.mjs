@@ -79,10 +79,13 @@ test('local default is project-local: subprocess from a consumer repo',
         encoding: 'utf8' });
       assert.match(r, /IN-001 suggested · keeper/);
       const inbox = path.join(dir, '.hivemind', 'inbox.toon');
-      assert.match(r, new RegExp(
-        `bee inbox show IN-001 --store ${
-          inbox.replace(/\//g, '\\/')}`),
-        'hint must name the non-default store (review r2)');
+      // IN-010: the default store now resolves per-repo (cwd), so a
+      // consumer-repo suggestion lands in the DEFAULT store — the
+      // hint stays plain (no --store). The differ-hint (review r2)
+      // still fires when suggest routes elsewhere — e.g. worktrees:
+      // common-dir store vs toplevel default.
+      assert.match(r, /bee inbox show IN-001(?! --store)/,
+        'hint stays plain: the store is the per-repo default now');
       assert.ok(fs.existsSync(inbox),
         'item must land in the CONSUMER repo inbox');
       assert.match(fs.readFileSync(inbox, 'utf8'),
@@ -105,4 +108,42 @@ test('help prints usage, files nothing (AXI 10)', () => {
     /problem with no proposed solution\s+\(observation-type\); it routes as a design input\./);
   const folder = path.join(machine, 'suggestions');
   assert.ok(!fs.existsSync(folder));
+});
+
+test('differ-hint fires from a worktree (common-dir store vs toplevel default)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bee-suggest-wt-'));
+  const wt = dir + '-wt';
+  try {
+    const git = (...args) => execFileSync('git', args, { cwd: dir });
+    git('init');
+    git('config', 'user.email', 't@t');
+    git('config', 'user.name', 't');
+    fs.mkdirSync(path.join(dir, '.hivemind'));
+    // a stub store — the worktree needs .hivemind on the branch so
+    // its per-repo default resolves (empty dirs are untracked)
+    fs.writeFileSync(path.join(dir, '.hivemind', 'inbox.toon'),
+      '# inbox — items waiting on someone (agent store; views render from here)\n');
+    git('add', '.hivemind');
+    git('commit', '--quiet', '-m', 'x');
+    git('worktree', 'add', '--quiet', wt, '-b', 'wt');
+    const bee = path.resolve(TESTS_DIR, '..', 'bin', 'bee.js');
+    const r = execFileSync('node', [bee, 'suggest', 'worktree note'],
+      { cwd: wt, encoding: 'utf8' });
+    assert.match(r, /IN-001 suggested · keeper/);
+    // suggest routes to the MAIN checkout (git common dir); the
+    // per-repo default from the worktree resolves the worktree's
+    // own store — they differ, so the hint must name the store
+    // (review r2's differ-hint, retained after IN-010).
+    assert.match(r, /bee inbox show IN-001 --store /,
+      'differ-hint must fire from a worktree');
+    assert.match(
+      fs.readFileSync(path.join(dir, '.hivemind', 'inbox.toon'), 'utf8'),
+      /worktree note/, 'suggestion lands in the main checkout store');
+    assert.doesNotMatch(
+      fs.readFileSync(path.join(wt, '.hivemind', 'inbox.toon'), 'utf8'),
+      /worktree note/, 'the worktree\'s own store stays untouched');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(wt, { recursive: true, force: true });
+  }
 });

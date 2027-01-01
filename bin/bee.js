@@ -25,6 +25,44 @@ function atomicWrite(file, data) {
   fs.renameSync(tmp, file);
 }
 
+// ---- per-repo store root (IN-010 ruling) ----
+// Store-family commands default their stores to the CURRENT
+// directory's repo (git toplevel; plain cwd outside a repo) — never
+// to the harness checkout this CLI file lives in. No .hivemind
+// there → refuse: 'run bee init first'; never a silent wrong-repo
+// fallback. Explicit path flags bypass the guard (the caller chose
+// the target).
+function perRepoRoot(cmd) {
+  const r = spawnSync('git', ['rev-parse', '--show-toplevel'],
+    { cwd: process.cwd(), encoding: 'utf8' });
+  const root = r.status === 0 ? r.stdout.trim() : process.cwd();
+  if (!fs.existsSync(path.join(root, '.hivemind'))) {
+    return { err: `bee ${cmd}: no .hivemind under ${root} — ` +
+      'run bee init first, or pass an explicit path flag\n' };
+  }
+  return { root };
+}
+
+// Default store path under the per-repo root: {path} or the
+// refusal {err}. Only for defaulting call sites — explicit flags
+// resolve as given, guard-free.
+function defaultStorePath(cmd, ...rel) {
+  const r = perRepoRoot(cmd);
+  if (r.err) return { err: r.err };
+  return { path: path.join(r.root, '.hivemind', ...rel) };
+}
+
+// True only when this module runs as a real CLI (the entry guard
+// matched); in-process imports (tests) stay silent.
+let CLI_MODE = false;
+
+// IN-010: the absolute write target prints BEFORE any store write,
+// so a wrong-repo write is visible the moment it happens — never
+// only in the after-the-fact summary.
+function announceWrite(target) {
+  if (CLI_MODE) process.stdout.write(`bee: writing ${target}\n`);
+}
+
 const USAGE = `bee ${VERSION} — BeeHarness CLI
 
 usage:
@@ -1020,12 +1058,24 @@ function cmdReport(rest) {
   if (f.error) {
     return reportUsageErr(f.error);
   }
-  const statusPath = f.values.status
-    ? path.resolve(f.values.status)
-    : path.join(REPO_ROOT, '.hivemind', 'status.md');
-  const reportPath = f.values.report
-    ? path.resolve(f.values.report)
-    : path.join(REPO_ROOT, '.hivemind', 'keeper-report.md');
+  let statusPath;
+  let reportPath;
+  if (f.values.status) statusPath = path.resolve(f.values.status);
+  if (f.values.report) reportPath = path.resolve(f.values.report);
+  if (statusPath === undefined || reportPath === undefined) {
+    // Defaulting only — explicit flags bypass the guard (ruling b).
+    const rootDefault = perRepoRoot('report');
+    if (rootDefault.err) {
+      return { code: 1, out: '', err: rootDefault.err };
+    }
+    if (statusPath === undefined) {
+      statusPath = path.join(rootDefault.root, '.hivemind', 'status.md');
+    }
+    if (reportPath === undefined) {
+      reportPath = path.join(rootDefault.root, '.hivemind',
+        'keeper-report.md');
+    }
+  }
   const repoRoot = path.resolve(path.dirname(statusPath), '..');
 
   let statusText;
@@ -1093,6 +1143,7 @@ function cmdReport(rest) {
     return { code: 0, out, err: '' };
   }
   fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+  announceWrite(reportPath);
   atomicWrite(reportPath, out);
   return {
     code: 0,
@@ -1157,9 +1208,9 @@ function inboxUsageErr(e) {
   return { code: 1, out: '', err: msg + '\n\n' + INBOX_USAGE };
 }
 
-function storePathOf(p) {
-  return p ? path.resolve(p)
-    : path.join(REPO_ROOT, '.hivemind', 'inbox.toon');
+function storePathOf(p, cmd) {
+  if (p) return { path: path.resolve(p) };
+  return defaultStorePath(cmd, 'inbox.toon');
 }
 
 function isoStampLocal() {
@@ -1226,6 +1277,7 @@ function renderInboxStore(items) {
 function writeStore(cmd, storePath, items, fields, header) {
   try {
     fs.mkdirSync(path.dirname(storePath), { recursive: true });
+    announceWrite(storePath);
     atomicWrite(storePath, renderToonStore(items, fields, header));
     return null;
   } catch (e) {
@@ -1331,8 +1383,10 @@ function inboxAdd(args) {
     return inboxUsageErr(
       'bee inbox add: <addressee> and <text> must not be empty');
   }
+  const sp = storePathOf(f.values.store, 'inbox add');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
   return inboxAddItem({
-    storePath: storePathOf(f.values.store),
+    storePath: sp.path,
     addressee,
     text,
     origin: f.values.origin,
@@ -1355,8 +1409,9 @@ function inboxList(args) {
     return inboxUsageErr(
       `bee inbox list: unexpected argument '${f.positionals[0]}'`);
   }
-  const storePath = storePathOf(f.values.store);
-  const r = readInbox(storePath);
+  const sp = storePathOf(f.values.store, 'inbox list');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readInbox(sp.path);
   if (r.err) return { code: 1, out: '', err: r.err };
   const items = r.items;
   const isFor = f.values.for !== undefined;
@@ -1396,7 +1451,7 @@ function inboxList(args) {
       it.state = 'taken';
       it.taken = isoStampLocal();
     }
-    const w = writeInbox(storePath, items);
+    const w = writeInbox(sp.path, items);
     if (w) return { code: 1, out: '', err: w };
   }
   return { code: 0, out, err: '' };
@@ -1412,7 +1467,9 @@ function inboxShow(args) {
   if (pos.length !== 1) {
     return inboxUsageErr('bee inbox show: expected <id>');
   }
-  const r = readInbox(storePathOf(f.values.store));
+  const sp = storePathOf(f.values.store, 'inbox show');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readInbox(sp.path);
   if (r.err) return { code: 1, out: '', err: r.err };
   const it = r.items.find((i) => i.id === pos[0]);
   if (!it) {
@@ -1441,7 +1498,9 @@ function inboxDone(args) {
   if (pos.length !== 1) {
     return inboxUsageErr('bee inbox done: expected <id>');
   }
-  const storePath = storePathOf(f.values.store);
+  const sp = storePathOf(f.values.store, 'inbox done');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
   const r = readInbox(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
   const it = r.items.find((i) => i.id === pos[0]);
@@ -1565,10 +1624,20 @@ function inboxRender(args) {
     return inboxUsageErr(
       `bee inbox render: unexpected argument '${f.positionals[0]}'`);
   }
-  const storePath = storePathOf(f.values.store);
-  const statusPath = f.values.status
-    ? path.resolve(f.values.status)
-    : path.join(REPO_ROOT, '.hivemind', 'status.md');
+  const sp = storePathOf(f.values.store, 'inbox render');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
+  let statusPath;
+  if (f.values.status) {
+    statusPath = path.resolve(f.values.status);
+  } else {
+    // Defaulting only — an explicit --status bypasses the guard.
+    const statusDefault = defaultStorePath('inbox render', 'status.md');
+    if (statusDefault.err) {
+      return { code: 1, out: '', err: statusDefault.err };
+    }
+    statusPath = statusDefault.path;
+  }
   const r = readInbox(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
   let statusText;
@@ -1593,6 +1662,7 @@ function inboxRender(args) {
       `(${res.note})\n${RENDER_OPEN}\n${view}\n${RENDER_CLOSE}\n`, err: '' };
   }
   try {
+    announceWrite(statusPath);
     atomicWrite(statusPath, res.text);
   } catch (e) {
     return { code: 1, out: '',
@@ -1656,6 +1726,7 @@ function refreshStatusRegion(inboxStorePath, statusPath) {
       res.err.replace(/^bee inbox render: /, '') };
   }
   try {
+    announceWrite(statusPath);
     atomicWrite(statusPath, res.text);
   } catch (e) {
     return { err: `status view not refreshed: cannot write ${statusPath}: ` +
@@ -1705,8 +1776,10 @@ function cmdCapture(rest) {
     return { code: 1, out: '',
       err: 'bee capture: expected "<thought>"\n\n' + CAPTURE_USAGE };
   }
+  const sp = storePathOf(f.values.store, 'capture');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
   return inboxAddItem({
-    storePath: storePathOf(f.values.store),
+    storePath: sp.path,
     addressee: 'keeper',
     text: pos[0],
     origin: 'capture',
@@ -1750,9 +1823,9 @@ function suggestSlug(text) {
 
 // The LOCAL default store is PROJECT-LOCAL: the repo root of the
 // current directory (git common-dir aware — review r1 blocking:
-// storePathOf's REPO_ROOT default would route consumer-repo feedback
-// into the harness repo's own inbox). Falls back to cwd when not in
-// a git repo.
+// storePathOf resolves from the git TOPLEVEL, so worktree-rooted;
+// suggestions deliberately route to the main checkout via the
+// common dir instead). Falls back to cwd when not in a git repo.
 function suggestStorePath(p) {
   if (p) return path.resolve(p);
   const r = spawnSync('git', ['rev-parse', '--path-format=absolute',
@@ -1872,10 +1945,11 @@ function cmdSuggest(rest) {
     verb: 'suggested',
   });
   // When the project-local store differs from `bee inbox`'s default
-  // (the harness checkout's), the follow-up hint must name the store
+  // (the cwd repo's store), the follow-up hint must name the store
   // — otherwise `bee inbox show IN-001` reads the wrong store
   // (review r2 should-fix).
-  if (r.code === 0 && store !== storePathOf(undefined)) {
+  const dflt = storePathOf(undefined, 'suggest');
+  if (r.code === 0 && (dflt.err || dflt.path !== store)) {
     r.out = r.out.replace(/bee inbox show (IN-\d+)/,
       `bee inbox show $1 --store ${store}`);
   }
@@ -1938,9 +2012,9 @@ function parkUsageErr(e) {
   return { code: 1, out: '', err: msg + '\n\n' + PARK_USAGE };
 }
 
-function parkStorePathOf(p) {
-  return p ? path.resolve(p)
-    : path.join(REPO_ROOT, '.hivemind', 'memory', 'parking-lot.toon');
+function parkStorePathOf(p, cmd) {
+  if (p) return { path: path.resolve(p) };
+  return defaultStorePath(cmd, 'memory', 'parking-lot.toon');
 }
 
 function parkIsResolved(it) {
@@ -2028,7 +2102,9 @@ function parkAdd(args) {
         err: 'bee park: field values must be single-line\n' };
     }
   }
-  const storePath = parkStorePathOf(f.values.store);
+  const sp = parkStorePathOf(f.values.store, 'park add');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
   const r = readToonStore(storePath, 'bee park');
   if (r.err) return { code: 1, out: '', err: r.err };
   const id = nextParkId(r.items, origin.toLowerCase());
@@ -2065,7 +2141,9 @@ function parkList(args) {
     return parkUsageErr(
       `bee park list: unexpected argument '${f.positionals[0]}'`);
   }
-  const r = readToonStore(parkStorePathOf(f.values.store), 'bee park');
+  const sp = parkStorePathOf(f.values.store, 'park list');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readToonStore(sp.path, 'bee park');
   if (r.err) return { code: 1, out: '', err: r.err };
   const view = r.items.filter((it) => !parkIsResolved(it));
   if (view.length === 0) {
@@ -2097,7 +2175,9 @@ function parkShow(args) {
   if (pos.length !== 1) {
     return parkUsageErr('bee park show: expected <id>');
   }
-  const r = readToonStore(parkStorePathOf(f.values.store), 'bee park');
+  const sp = parkStorePathOf(f.values.store, 'park show');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readToonStore(sp.path, 'bee park');
   if (r.err) return { code: 1, out: '', err: r.err };
   const it = r.items.find((i) => i.id === pos[0]);
   if (!it) {
@@ -2128,7 +2208,9 @@ function parkResolve(args) {
   if (pos.length !== 1) {
     return parkUsageErr('bee park resolve: expected <id>');
   }
-  const storePath = parkStorePathOf(f.values.store);
+  const sp = parkStorePathOf(f.values.store, 'park resolve');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
   const r = readToonStore(storePath, 'bee park');
   if (r.err) return { code: 1, out: '', err: r.err };
   const it = r.items.find((i) => i.id === pos[0]);
@@ -2282,7 +2364,9 @@ function parkMigrate(args) {
     return parkUsageErr('bee park migrate: expected <md>');
   }
   const mdPath = path.resolve(pos[0]);
-  const storePath = parkStorePathOf(f.values.store);
+  const sp = parkStorePathOf(f.values.store, 'park migrate');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
   let text;
   try {
     text = fs.readFileSync(mdPath, 'utf8');
@@ -2337,6 +2421,7 @@ function parkMigrate(args) {
     PARK_FIELDS, PARK_HEADER);
   if (w) return { code: 1, out: '', err: w };
   try {
+    announceWrite(mdPath);
     atomicWrite(mdPath, parkStub(storePath, mdPath));
   } catch (e) {
     return { code: 1, out: '',
@@ -2394,9 +2479,9 @@ function memoryUsageErr(e) {
   return { code: 1, out: '', err: msg + '\n\n' + MEMORY_USAGE };
 }
 
-function memoryStorePathOf(p) {
-  return p ? path.resolve(p)
-    : path.join(REPO_ROOT, '.hivemind', 'memory', 'memory.toon');
+function memoryStorePathOf(p, cmd) {
+  if (p) return { path: path.resolve(p) };
+  return defaultStorePath(cmd, 'memory', 'memory.toon');
 }
 
 // Provenance dates are day-granular (YYYY-MM-DD), not ISO stamps.
@@ -2440,6 +2525,7 @@ function renderMemoryStore(items) {
 function writeMemoryStore(storePath, items) {
   try {
     fs.mkdirSync(path.dirname(storePath), { recursive: true });
+    announceWrite(storePath);
     atomicWrite(storePath, renderMemoryStore(items));
     return null;
   } catch (e) {
@@ -2522,7 +2608,9 @@ function memoryAdd(args) {
   const origin = f.values.origin || 'bee';
   const err = memoryMintErrs(f.values.type, pos[0], f.values.ref, origin);
   if (err) return memoryUsageErr(err);
-  const storePath = memoryStorePathOf(f.values.store);
+  const sp = memoryStorePathOf(f.values.store, 'memory add');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
   const r = readMemoryStore(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
   const id = nextMemoryId(r.items, origin.toLowerCase());
@@ -2561,7 +2649,9 @@ function memoryList(args) {
     return memoryUsageErr(
       `bee memory list: --type '${f.values.type}' must be lesson or fact`);
   }
-  const r = readMemoryStore(memoryStorePathOf(f.values.store));
+  const sp = memoryStorePathOf(f.values.store, 'memory list');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readMemoryStore(sp.path);
   if (r.err) return { code: 1, out: '', err: r.err };
   const all = f.values.type === undefined ? r.items
     : r.items.filter((e) => e.type === f.values.type);
@@ -2600,7 +2690,9 @@ function memoryShow(args) {
   if (pos.length !== 1) {
     return memoryUsageErr('bee memory show: expected <id>');
   }
-  const storePath = memoryStorePathOf(f.values.store);
+  const sp = memoryStorePathOf(f.values.store, 'memory show');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
   const r = readMemoryStore(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
   const e = r.items.find((i) => i.id === pos[0]);
@@ -2631,7 +2723,9 @@ function memorySupersede(args) {
   const origin = f.values.origin || 'bee';
   const err = memoryMintErrs(f.values.type, gist, f.values.ref, origin);
   if (err) return memoryUsageErr(err);
-  const storePath = memoryStorePathOf(f.values.store);
+  const sp = memoryStorePathOf(f.values.store, 'memory supersede');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
   const r = readMemoryStore(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
   const old = r.items.find((i) => i.id === oldId);
@@ -3613,9 +3707,9 @@ function logbookUsageErr(e) {
   return { code: 1, out: '', err: msg + '\n\n' + LOGBOOK_USAGE };
 }
 
-function logbookDirOf(p) {
-  return p ? path.resolve(p)
-    : path.join(REPO_ROOT, '.hivemind', 'logbook');
+function logbookDirOf(p, cmd) {
+  if (p) return { path: path.resolve(p) };
+  return defaultStorePath(cmd, 'logbook');
 }
 
 function cmdLogbook(rest) {
@@ -3679,7 +3773,9 @@ function logbookStamp(args) {
     logbook: { type: 'string' },
   });
   if (f.error) return logbookUsageErr(f.error);
-  const dir = logbookDirOf(f.values.logbook);
+  const dp = logbookDirOf(f.values.logbook, 'logbook stamp');
+  if (dp.err) return { code: 1, out: '', err: dp.err };
+  const dir = dp.path;
   let names;
   try {
     names = fs.readdirSync(dir).sort();
@@ -3725,7 +3821,10 @@ function logbookStamp(args) {
         if (/^plan:/.test(lines[i])) { at = i + 1; break; }
       }
       lines.splice(at, 0, ...add);
-      if (!f.values.check) atomicWrite(file, lines.join('\n'));
+      if (!f.values.check) {
+        announceWrite(file);
+        atomicWrite(file, lines.join('\n'));
+      }
       topped.push(`${name} + ${add.map((a) => a.split(':')[0]).join(', ')}`);
       continue;
     }
@@ -3763,7 +3862,10 @@ function logbookStamp(args) {
       `task: task-${taskN}\n` +
       'links: -\n' +
       '-->\n\n';
-    if (!f.values.check) atomicWrite(file, header + text);
+    if (!f.values.check) {
+      announceWrite(file);
+      atomicWrite(file, header + text);
+    }
     stamped.push(name);
   }
   let out = `${stamped.length} stamped · ${topped.length} topped-up · ` +
@@ -3790,7 +3892,9 @@ function logbookIndex(args) {
     logbook: { type: 'string' },
   });
   if (f.error) return logbookUsageErr(f.error);
-  const dir = logbookDirOf(f.values.logbook);
+  const dp = logbookDirOf(f.values.logbook, 'logbook index');
+  if (dp.err) return { code: 1, out: '', err: dp.err };
+  const dir = dp.path;
   let names;
   try {
     names = fs.readdirSync(dir).sort();
@@ -3892,10 +3996,20 @@ function logbookCompact(args) {
   if (pos.length !== 1) {
     return logbookUsageErr('bee logbook compact: expected <phase>');
   }
-  const dir = logbookDirOf(f.values.logbook);
-  const phasesDir = f.values.phases !== undefined
-    ? path.resolve(f.values.phases)
-    : path.join(REPO_ROOT, '.hivemind', 'phases');
+  const dp = logbookDirOf(f.values.logbook, 'logbook compact');
+  if (dp.err) return { code: 1, out: '', err: dp.err };
+  const dir = dp.path;
+  let phasesDir;
+  if (f.values.phases !== undefined) {
+    phasesDir = path.resolve(f.values.phases);
+  } else {
+    // Defaulting only — an explicit --phases bypasses the guard.
+    const phasesDefault = defaultStorePath('logbook compact', 'phases');
+    if (phasesDefault.err) {
+      return { code: 1, out: '', err: phasesDefault.err };
+    }
+    phasesDir = phasesDefault.path;
+  }
   const row = phaseRowPlans(phasesDir, pos[0]);
   if (row.err) return { code: 1, out: '', err: row.err };
   const plans = new Set(row.plans);
@@ -3949,7 +4063,9 @@ function logbookCompact(args) {
   // pass 2: rewrite members (never under --check)
   if (!f.values.check) {
     for (const c of compacted) {
-      atomicWrite(path.join(dir, c.name),
+      const file = path.join(dir, c.name);
+      announceWrite(file);
+      atomicWrite(file,
         c.keep + '\n\n' + LOGBOOK_COMPACT_MARKER + '\n');
     }
   }
@@ -4068,16 +4184,18 @@ function glossaryUsageErr(e) {
   return { code: 1, out: '', err: msg + '\n\n' + GLOSSARY_USAGE };
 }
 
-function glossaryStorePathOf(p) {
-  return p ? path.resolve(p)
-    : path.join(REPO_ROOT, '.hivemind', 'glossary.toon');
+function glossaryStorePathOf(p, cmd) {
+  if (p) return { path: path.resolve(p) };
+  return defaultStorePath(cmd, 'glossary.toon');
 }
 
-function glossaryViewPathOf(p) {
-  if (p) return path.resolve(p);
-  const skills = path.join(REPO_ROOT, 'skills', 'GLOSSARY.md');
-  return fs.existsSync(skills) ? skills
-    : path.join(REPO_ROOT, 'GLOSSARY.md');
+function glossaryViewPathOf(p, cmd) {
+  if (p) return { path: path.resolve(p) };
+  const r = perRepoRoot(cmd);
+  if (r.err) return { err: r.err };
+  const skills = path.join(r.root, 'skills', 'GLOSSARY.md');
+  return { path: fs.existsSync(skills) ? skills
+    : path.join(r.root, 'GLOSSARY.md') };
 }
 
 // A --store override without --view would regenerate the
@@ -4151,6 +4269,7 @@ function glossaryViewText(items) {
 function writeGlossary(storePath, viewPath, items) {
   try {
     fs.mkdirSync(path.dirname(storePath), { recursive: true });
+    announceWrite(storePath);
     atomicWrite(storePath, renderGlossaryStore(items));
   } catch (e) {
     return { err: `bee glossary: cannot write ${storePath}: ` +
@@ -4158,6 +4277,7 @@ function writeGlossary(storePath, viewPath, items) {
   }
   try {
     fs.mkdirSync(path.dirname(viewPath), { recursive: true });
+    announceWrite(viewPath);
     atomicWrite(viewPath, glossaryViewText(items));
   } catch (e) {
     return { err: `bee glossary: store written (${storePath}) but ` +
@@ -4190,7 +4310,9 @@ function glossaryLookup(args) {
     return glossaryUsageErr(
       `bee glossary: unexpected argument '${pos[1]}'`);
   }
-  const storePath = glossaryStorePathOf(f.values.store);
+  const sp = glossaryStorePathOf(f.values.store, 'glossary');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const storePath = sp.path;
   const r = readGlossaryStore(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
   const items = r.items;
@@ -4253,8 +4375,12 @@ function glossaryAdd(args) {
   }
   const guard = glossaryStoreWithoutView(f.values.store, f.values.view);
   if (guard) return guard;
-  const storePath = glossaryStorePathOf(f.values.store);
-  const viewPath = glossaryViewPathOf(f.values.view);
+  const sp = glossaryStorePathOf(f.values.store, 'glossary add');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const vp = glossaryViewPathOf(f.values.view, 'glossary add');
+  if (vp.err) return { code: 1, out: '', err: vp.err };
+  const storePath = sp.path;
+  const viewPath = vp.path;
   const r = readGlossaryStore(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
   const dup = r.items.find((e) => e.term === term);
@@ -4370,8 +4496,12 @@ function glossaryConvert(args) {
   }
   const guard = glossaryStoreWithoutView(f.values.store, f.values.view);
   if (guard) return guard;
-  const storePath = glossaryStorePathOf(f.values.store);
-  const viewPath = glossaryViewPathOf(f.values.view);
+  const sp = glossaryStorePathOf(f.values.store, 'glossary convert');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const vp = glossaryViewPathOf(f.values.view, 'glossary convert');
+  if (vp.err) return { code: 1, out: '', err: vp.err };
+  const storePath = sp.path;
+  const viewPath = vp.path;
   const r = readGlossaryStore(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
   const parsed = glossaryConvertParse(text);
@@ -5993,6 +6123,7 @@ if (process.argv[1]) {
   try { invoked = fs.realpathSync(invoked); }
   catch { /* keep the raw path; it cannot match anyway */ }
   if (import.meta.url === pathToFileURL(invoked).href) {
+    CLI_MODE = true;
     const r = run(process.argv.slice(2));
     if (r.out) process.stdout.write(r.out);
     if (r.err) process.stderr.write(r.err);
