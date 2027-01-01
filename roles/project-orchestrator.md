@@ -57,7 +57,11 @@ card).
   loop opens a phase — phase id, one-line build, design state,
   gate status — then the front-loaded decision list: every open
   question that would otherwise surface mid-phase, each with
-  alternatives and a recommendation, ruled up front. Includes a
+  alternatives and a recommendation, ruled up front.
+  Includes the keeper-inbox review: run `bee inbox list --for
+  keeper` at kickoff and surface every keeper-origin item as
+  pending direction — keeper thoughts are never left unparked in
+  the queue across a phase boundary. Includes a
   named **execution-seams section**: where the build is likely to
   hit plan-letter vs intent tensions, fed by the previous phase's
   decision inventory.
