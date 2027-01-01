@@ -5668,6 +5668,38 @@ function phaseInventory(args) {
 // at the persistent worktree when it is clean, else a throwaway
 // detached worktree (added + removed; the honest branch tree, not
 // a possibly-dirty checkout).
+// Copy the branch's gitignored local-fluid files (plain paths
+// only — no globs) from the root's working tree into a freshly
+// materialized branch tree, so a suite run there sees the same
+// world the root runs in (post-sweep closes: the fluid set does
+// not ride git worktree add). Best-effort by design.
+function syncLocalFluid(root, branch, dst) {
+  const ig = phaseGit(root, ['show', `${branch}:.gitignore`]);
+  if (ig.status !== 0) return;
+  for (const raw of ig.stdout.split('\n')) {
+    const pat = raw.trim();
+    if (pat === '' || pat.startsWith('#')) continue;
+    if (pat.includes('*')) continue; // glob — nothing to copy
+    const rel = pat.replace(/\/$/, '');
+    const src = path.join(root, rel);
+    let st;
+    try {
+      st = fs.statSync(src);
+    } catch (e) {
+      continue; // absent on the root's disk — nothing to copy
+    }
+    try {
+      const to = path.join(dst, rel);
+      if (st.isDirectory()) {
+        fs.cpSync(src, to, { recursive: true });
+      } else {
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.copyFileSync(src, to);
+      }
+    } catch (e) { /* best-effort: skip, never gate-fatal */ }
+  }
+}
+
 function phaseSuiteGate(root, branch, suite, pwt, pwtClean) {
   let dir = null;
   let tmp = null;
@@ -5683,6 +5715,17 @@ function phaseSuiteGate(root, branch, suite, pwt, pwtClean) {
     const add = phaseGit(root, ['worktree', 'add', '--detach', tmp, branch]);
     if (add.status !== 0) {
       addErr = firstOutputLine(add) || `git exit ${add.status}`;
+    } else {
+      // Post-sweep closes (commit-record map): the branch's
+      // deliberately-untracked local-fluid files (designs/,
+      // status.md, keeper-report.md — the map's OUT set) do not
+      // ride `git worktree add`, but the suite exercises them
+      // (scaffold templates, hash-untouched probes). Copy the
+      // branch-ignored plain paths from the root's disk into the
+      // materialized tree so the gate tests the world the close
+      // runs in. Best-effort: unreadable or glob paths skip, never
+      // gate-fatal.
+      syncLocalFluid(root, branch, tmp);
     }
   }
   let res = null;
