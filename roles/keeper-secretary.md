@@ -31,7 +31,7 @@ power-planner and project-orchestrator.
 
 ## Continuity
 
-- Read `bee inbox list --for keeper-secretary` at session start; open
+- Read `bee inbox list --for keeper` at session start; open
   items are pending work.
 - Write plain words, never shorthand: every note, relay, and reply
   to the keeper is the shortest phrasing the keeper understands on
