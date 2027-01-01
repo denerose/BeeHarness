@@ -240,3 +240,13 @@ state: done
 opened: 2027-01-01T21:24:10+11:00
 taken: -
 done: 2027-01-01T21:33:53+11:00
+
+id: IN-024
+addressee: po
+origin: keeper
+ref: .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+text: P12 PAUSED BY KEEPER — model/token budget exhausted. No agents, reviews, implementation, or further model spend until the keeper says tokens are available. Real consideration then: retrospective on premium-model fallback, full 412-model catalog dump, high-thinking defaults, and avoidable plan-review rounds; define a budget-aware dispatch policy before resuming. Stopped state: plan r3 PASS, phase/12 open, task/12-local-fluid worktree /home/saphron/BeeHarness-task-local-fluid left untouched, task 6 agent interrupted/archived before verify/review/merge. Resume requires explicit keeper direction.
+state: open
+opened: 2027-01-01T21:54:19+11:00
+taken: -
+done: -
