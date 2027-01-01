@@ -1,9 +1,9 @@
 # Inbox read side — plan (not actioned)
 
 <!-- machine
-status: live
-phase: -
-hash: -
+status: picked-up
+phase: 9
+hash: f53916f
 merge: -
 -->
 

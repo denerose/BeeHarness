@@ -1,9 +1,9 @@
 # Keeper-secretary (KS) — design note
 
 <!-- machine
-status: live
-phase: -
-hash: -
+status: picked-up
+phase: 9
+hash: 7dc1b5f
 merge: -
 -->
 

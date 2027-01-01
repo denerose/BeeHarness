@@ -1,9 +1,9 @@
 # Commit-record map — design note
 
 <!-- machine
-status: live
-phase: -
-hash: -
+status: picked-up
+phase: 9
+hash: ad4ed84
 merge: -
 -->
 
