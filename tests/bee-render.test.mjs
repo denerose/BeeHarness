@@ -1,9 +1,11 @@
-// Task 2 (code half): `bee inbox render` — the open-items view into
-// a marked region of a status file — and `bee report` sourcing
-// *Needs the keeper* from the inbox store (status-bullet parsing as
-// the fallback). All paths point at temp dirs; the live .hivemind
-// surfaces are never touched. The live migration (real adds against
-// the real store, live render + regen) is the dispatcher's half.
+// Task 2 (code half) + P9 task 6: `bee inbox render` — the status
+// file is a DERIVED VIEW the command single-writes (whole-file
+// regen: header + awaiting-keeper region + pointers; hand prose
+// reverts) — and `bee report` sourcing *Needs the keeper* from the
+// inbox store (status-bullet parsing as the fallback). All paths
+// point at temp dirs; the live .hivemind surfaces are never
+// touched. The live migration (real adds against the real store,
+// live render + regen) is the dispatcher's half.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -80,16 +82,9 @@ function regionOf(fileText) {
     : fileText.slice(a, b + RENDER_CLOSE.length);
 }
 
-// everything outside the render region (region collapsed to §)
-const outsideRegion = (s) => {
-  const a = s.indexOf(RENDER_OPEN);
-  const b = s.indexOf(RENDER_CLOSE);
-  return s.slice(0, a) + '§' + s.slice(b + RENDER_CLOSE.length);
-};
-
 // ---------- render ----------
 
-test('render: absent region → created under new heading, hand section replaced', () => {
+test('render: whole file regenerated — hand prose replaced', () => {
   const dir = tmpDir();
   const st = writeHandStatus(dir);
   const store = path.join(dir, 'inbox.toon');
@@ -102,14 +97,18 @@ test('render: absent region → created under new heading, hand section replaced
   const r = run(['inbox', 'render', '--store', store, '--status', st]);
   assert.equal(r.code, 0, r.err);
   const after = fs.readFileSync(st, 'utf8');
-  assert.ok(after.includes('## Awaiting keeper (rendered from inbox.toon)'));
-  assert.ok(!after.includes('explicit-yes queue')); // hand section gone
-  assert.ok(!after.includes('second hand ask')); // its bullets gone
-  // surrounding sections survive
-  assert.ok(after.startsWith('# Status — fixture\n\nIntro prose'));
-  assert.ok(after.includes(
-    '## Open escalations\n\n- [PP] escalation bullet — outside the queue; must survive.\n'));
-  assert.ok(after.includes('## Cross-role notes'));
+  // derived shape: header + region + pointers, and nothing else
+  assert.match(after, /^# Status — .+ · derived view \(bee inbox render is the single writer; hand edits revert\)$/m);
+  assert.ok(after.endsWith('## Pointers\n\n' +
+    '- Phases: `bee phase list` · in-flight detail in the tracker ' +
+    '(`bee report`)\n' +
+    '- Design state: `bee design status`\n'));
+  // hand prose replaced — the file is derived, not merged
+  assert.ok(!after.includes('Intro prose'));
+  assert.ok(!after.includes('explicit-yes queue'));
+  assert.ok(!after.includes('second hand ask'));
+  assert.ok(!after.includes('## Open escalations'));
+  assert.ok(!after.includes('## Cross-role notes'));
   // the view itself
   const reg = regionOf(after);
   assert.ok(reg !== null);
@@ -134,26 +133,26 @@ test('render: idempotent — render twice = identical file', () => {
   assert.equal(second, first); // diff shown: none
 });
 
-test('render: only the region moves (isolation under concurrent edits)', () => {
+test('render: hand edits outside the region revert (single writer)', () => {
   const dir = tmpDir();
   const st = writeHandStatus(dir);
   const store = path.join(dir, 'inbox.toon');
   seedStore(store, [{ text: 'ask one', opened: daysAgoIso(5) }]);
   run(['inbox', 'render', '--store', store, '--status', st]);
   const first = fs.readFileSync(st, 'utf8');
-  // a concurrent edit lands outside the region; the store grows
-  const edited = first.replace('- [PO] note line; also outside.',
-    '- [PO] note line; also outside.\n- [PP] a concurrent edit.');
+  // a hand edit lands outside the region; the store is unchanged
+  const edited = first.replace('## Pointers',
+    '- [PP] a concurrent edit.\n\n## Pointers');
   fs.writeFileSync(st, edited);
-  run(['inbox', 'add', 'keeper', 'a new ask', '--store', store]);
-  run(['inbox', 'render', '--store', store, '--status', st]);
+  const r = run(['inbox', 'render', '--store', store, '--status', st]);
+  assert.equal(r.code, 0, r.err);
   const third = fs.readFileSync(st, 'utf8');
-  assert.ok(third.includes('- [PP] a concurrent edit.')); // edit survived
-  assert.ok(third.includes('a new ask')); // region picked up the item
-  assert.equal(outsideRegion(third), outsideRegion(edited)); // byte-exact
+  assert.ok(!third.includes('a concurrent edit.')); // edit reverted
+  // the file is a pure function of the store — render is idempotent
+  assert.equal(third, first);
 });
 
-test('render: --check writes nothing, previews the region', () => {
+test('render: --check writes nothing, previews the whole file', () => {
   const dir = tmpDir();
   const st = writeHandStatus(dir);
   const store = path.join(dir, 'inbox.toon');
@@ -165,6 +164,8 @@ test('render: --check writes nothing, previews the region', () => {
   assert.match(r.out, /--check: would render into/);
   assert.ok(r.out.includes('ask one'));
   assert.ok(r.out.includes(RENDER_OPEN));
+  assert.ok(r.out.includes('derived view')); // the would-be file, whole
+  assert.ok(r.out.includes('## Pointers'));
   assert.equal(fs.readFileSync(st, 'utf8'), before); // untouched
 });
 
@@ -217,18 +218,21 @@ test('render: addressee groups alphabetical, items oldest first', () => {
   assert.ok(olderIdx < newerIdx); // oldest first within a group
 });
 
-test('render: unbalanced markers → refuse + fix instruction', () => {
+test('render: mangled markers in the old file → regenerated away', () => {
   const dir = tmpDir();
   const st = path.join(dir, 'status.md');
   fs.writeFileSync(st,
     `# S\n\n## Awaiting keeper\n\n${RENDER_OPEN}\n- orphan\n`);
   const r = run(['inbox', 'render', '--store', path.join(dir, 's.toon'),
     '--status', st]);
-  assert.equal(r.code, 1);
-  assert.match(r.err, /unbalanced/);
-  assert.match(r.err, /hand-fix/);
-  assert.equal(fs.readFileSync(st, 'utf8'), // untouched
-    `# S\n\n## Awaiting keeper\n\n${RENDER_OPEN}\n- orphan\n`);
+  assert.equal(r.code, 0, r.err);
+  const after = fs.readFileSync(st, 'utf8');
+  // the regen writes exactly one balanced marker pair
+  assert.equal(after.split(RENDER_OPEN).length - 1, 1);
+  assert.equal(after.split(RENDER_CLOSE).length - 1, 1);
+  assert.ok(after.indexOf(RENDER_OPEN) < after.indexOf(RENDER_CLOSE));
+  assert.ok(!after.includes('- orphan')); // hand-mangled line reverted
+  assert.match(after, /derived view/);
 });
 
 test('render: unknown flag → exit 1 + usage', () => {
@@ -602,7 +606,7 @@ test('migration driver (fixture): bullets → adds → render → report', () =>
   assert.equal(migrate(), 0); // idempotent re-run
   assert.equal(fs.readFileSync(store, 'utf8'), storeAfterFirst);
 
-  // render replaces the hand-written section with the region
+  // render replaces the hand-written file with the derived view
   const rr = run(['inbox', 'render', '--store', store, '--status', st]);
   assert.equal(rr.code, 0, rr.err);
   const statusAfter = fs.readFileSync(st, 'utf8');
@@ -612,8 +616,10 @@ test('migration driver (fixture): bullets → adds → render → report', () =>
   assert.ok(reg.includes('first hand ask: ratify the widget design'));
   assert.ok(reg.includes('second hand ask, no citation'));
   assert.ok(!statusAfter.includes('explicit-yes queue'));
-  assert.ok(statusAfter.includes(
-    '## Open escalations\n\n- [PP] escalation bullet — outside the queue; must survive.'));
+  // derived view: hand prose outside the region is replaced too
+  assert.ok(!statusAfter.includes('Open escalations'));
+  assert.ok(!statusAfter.includes('escalation bullet'));
+  assert.ok(statusAfter.includes('## Pointers'));
 
   // report derives every migrated ask from the store
   const rp = path.join(dir, '.hivemind', 'keeper-report.md');

@@ -132,6 +132,7 @@ them to a planner session.
 - **Watch for repeat corrections; offer graduation, never enact**
   (keeper-vetted shape): the agent notices recurrence and raises it;
   the keeper authorizes law.
-- **Surface freshness:** one status note per thread, updated in place
-  (never one per turn); resolved lines leave at the next sweep;
-  relays and cross-role notes carry an as-of commit stamp.
+- **Surface freshness:** the inbox is the cross-role channel — one
+  item per thread, state tracked by the store; status.md is a
+  derived view `bee inbox render` writes, never hand-edited; relays
+  and cross-role notes carry an as-of commit stamp.

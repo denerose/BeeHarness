@@ -1177,9 +1177,9 @@ flags:
   --origin <role>    provenance on add (default: bee; capture: capture)
   --ref <path>       optional pointer riding the item (default: -)
   --note <how>       how it was resolved (recorded on done)
-  --status <path>    status file the render region lives in
-                     (render default .hivemind/status.md; add/done/
-                     capture accept it to refresh the region in the
+  --status <path>    status file the render writes (derived view;
+                     render default .hivemind/status.md; add/done/
+                     capture accept it to refresh the view in the
                      same run — else the store-derived default)
   --full             all fields, no truncation
   --check            never write; report what would happen
@@ -1189,11 +1189,11 @@ store: TOON — one item per block, blank line between; ids IN-NNN
 (monotonic, never reused); state open → taken → done; list counts
 not-done items as open; ages from ISO opened timestamps.
 
-render: writes the open-items view (grouped by addressee, oldest
-first, with ages; full text) between <!-- inbox:render --> markers
-in the status file; creates the region under the "Awaiting keeper"
-heading (replacing a hand-written section) when absent; text
-outside the region is never touched.
+render: regenerates the WHOLE status file — the derived-view
+header, the "Awaiting keeper" region (open items grouped by
+addressee, oldest first, with ages; full text, fenced by
+<!-- inbox:render --> markers), and the pointers block. Hand
+edits revert at the next render; single writer, no merging.
 `;
 
 const CAPTURE_USAGE = `bee capture "<thought>" — quick thought into the keeper's inbox
@@ -1599,7 +1599,8 @@ function inboxDone(args) {
       `refreshes the status view\n`, err: '' });
 }
 
-// ---- render (P4 Task 2 — the status file's marked inbox region) ----
+// ---- render (P9 task 6 — status.md is a derived view; bee inbox
+// render is its single writer: the whole file regenerates) ----
 
 const RENDER_OPEN = '<!-- inbox:render -->';
 const RENDER_CLOSE = '<!-- /inbox:render -->';
@@ -1626,52 +1627,29 @@ function inboxRenderView(items) {
   return out;
 }
 
-function renderIntoStatus(statusText, view, statusPath) {
-  const openIdx = statusText.indexOf(RENDER_OPEN);
-  const closeIdx = statusText.indexOf(RENDER_CLOSE);
-  if (openIdx !== -1 || closeIdx !== -1) {
-    if (openIdx === -1 || closeIdx === -1 || closeIdx < openIdx) {
-      return {
-        err: `bee inbox render: unbalanced render markers in ` +
-          `${statusPath} — hand-fix the <!-- inbox:render --> pair, ` +
-          `then re-run\n`,
-      };
-    }
-    const before = statusText.slice(0, openIdx + RENDER_OPEN.length);
-    const after = statusText.slice(closeIdx);
-    return { text: `${before}\n${view}\n${after}`, note: 'region updated' };
-  }
-  // No region yet: create it under the rendered heading, replacing
-  // a hand-written "Awaiting keeper" section when one exists.
-  const lines = statusText.split('\n');
-  const section =
-    `${RENDER_HEADING}\n\n${RENDER_OPEN}\n${view}\n${RENDER_CLOSE}`;
-  const start = lines.findIndex((l) => l.startsWith('## Awaiting keeper'));
-  if (start !== -1) {
-    let end = lines.length;
-    for (let i = start + 1; i < lines.length; i++) {
-      if (/^## /.test(lines[i])) { end = i; break; }
-    }
-    return {
-      text: end < lines.length
-        ? [...lines.slice(0, start), section, '', ...lines.slice(end)]
-            .join('\n')
-        : [...lines.slice(0, start), section].join('\n') + '\n',
-      note: 'replaced hand-written queue section',
-    };
-  }
-  const first = lines.findIndex((l) => /^## /.test(l));
-  if (first === -1) {
-    return {
-      text: statusText.replace(/\n+$/, '') + '\n\n' + section + '\n',
-      note: 'region created',
-    };
-  }
-  return {
-    text: [...lines.slice(0, first), section, '', ...lines.slice(first)]
-      .join('\n'),
-    note: 'region created',
-  };
+// The repo name the derived header carries: the directory holding
+// the .hivemind the status file lives in (the repo root); the
+// status file's own directory otherwise (explicit --status paths).
+function statusRepoName(statusPath) {
+  const dir = path.dirname(statusPath);
+  return path.basename(dir) === '.hivemind'
+    ? path.basename(path.dirname(dir))
+    : path.basename(dir);
+}
+
+// The WHOLE derived status file: the derived-view header, the
+// awaiting-keeper region (the view fenced by the render markers,
+// under the rendered heading), and the closing pointers block.
+// This is everything the file contains — a render regenerates it
+// wholesale; hand-written prose never survives one.
+function deriveStatusFile(view, repoName) {
+  return `# Status — ${repoName} · derived view (bee inbox render is ` +
+    `the single writer; hand edits revert)\n\n` +
+    `${RENDER_HEADING}\n\n${RENDER_OPEN}\n${view}\n${RENDER_CLOSE}\n\n` +
+    `## Pointers\n\n` +
+    `- Phases: \`bee phase list\` · in-flight detail in the tracker ` +
+    `(\`bee report\`)\n` +
+    `- Design state: \`bee design status\`\n`;
 }
 
 function inboxRender(args) {
@@ -1701,13 +1679,6 @@ function inboxRender(args) {
   }
   const r = readInbox(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
-  let statusText;
-  try {
-    statusText = fs.readFileSync(statusPath, 'utf8');
-  } catch (e) {
-    return { code: 1, out: '',
-      err: `bee inbox render: cannot read ${statusPath}: ${e.message}\n` };
-  }
   const view = inboxRenderView(r.items);
   // review r1 fix: item text embedding a render marker would break
   // region isolation on the next render — refuse, hand-fix line.
@@ -1716,27 +1687,30 @@ function inboxRender(args) {
       err: 'bee inbox render: an item text contains a render marker — ' +
         'hand-fix the store (remove <!-- inbox:render --> from item text), then re-run\n' };
   }
-  const res = renderIntoStatus(statusText, view, statusPath);
-  if (res.err) return { code: 1, out: '', err: res.err };
+  // P9 task 6 — the file is derived: the WHOLE file regenerates
+  // (header + region + pointers). Hand-written prose is replaced,
+  // never merged — the old file is not even read.
+  const text = deriveStatusFile(view, statusRepoName(statusPath));
   if (f.values.check) {
     return { code: 0, out: `--check: would render into ${statusPath} ` +
-      `(${res.note})\n${RENDER_OPEN}\n${view}\n${RENDER_CLOSE}\n`, err: '' };
+      `(whole file, derived view)\n${text}`, err: '' };
   }
   try {
+    fs.mkdirSync(path.dirname(statusPath), { recursive: true });
     announceWrite(statusPath);
-    atomicWrite(statusPath, res.text);
+    atomicWrite(statusPath, text);
   } catch (e) {
     return { code: 1, out: '',
       err: `bee inbox render: cannot write ${statusPath}: ${e.message}\n` };
   }
   return { code: 0,
-    out: `bee inbox render: ${res.note} — ${statusPath}\n` +
+    out: `bee inbox render: status view regenerated — ${statusPath}\n` +
       `next: bee report renders the keeper digest\n`, err: '' };
 }
 
-// ---- post-mutation region refresh (P8 item 24c) ----
+// ---- post-mutation status refresh (P8 item 24c, P9 task 6) ----
 // After a successful store mutation (inbox add/done, capture, park
-// add/resolve), re-render the status region in the SAME invocation
+// add/resolve), regenerate the status view in the SAME invocation
 // so the view's membership and ages always match a fresh render —
 // never the frozen pre-mutation one. Any failure to refresh is an
 // informational stderr note: the mutation stands, exit stays 0.
@@ -1755,6 +1729,10 @@ function derivedStatusPath(storePath) {
 
 // inboxStorePath is the INBOX store the view renders from (never
 // the park store — park refreshes the inbox-owned region).
+// Best-effort by design: only a file already carrying a balanced
+// marker pair (i.e. already in derived shape) is regenerated; a
+// hand-edited, region-less, or marker-mangled file is left for
+// `bee inbox render` — the single writer — with a note saying so.
 function refreshStatusRegion(inboxStorePath, statusPath) {
   let text;
   try {
@@ -1763,9 +1741,16 @@ function refreshStatusRegion(inboxStorePath, statusPath) {
     return { err: `status view not refreshed: cannot read ${statusPath} ` +
       `(${e.message}) — run bee inbox render when a status file exists\n` };
   }
-  if (!text.includes(RENDER_OPEN) && !text.includes(RENDER_CLOSE)) {
+  const hasOpen = text.includes(RENDER_OPEN);
+  const hasClose = text.includes(RENDER_CLOSE);
+  if (!hasOpen && !hasClose) {
     return { err: `status view not refreshed: no render region in ` +
       `${statusPath} — bee inbox render creates one\n` };
+  }
+  if (hasOpen !== hasClose) {
+    return { err: `status view not refreshed: unbalanced render markers ` +
+      `in ${statusPath} — hand-fix the <!-- inbox:render --> pair, ` +
+      `then re-run\n` };
   }
   if (!fs.existsSync(inboxStorePath)) {
     return { err: `status view not refreshed: no inbox store at ` +
@@ -1781,14 +1766,10 @@ function refreshStatusRegion(inboxStorePath, statusPath) {
     return { err: 'status view not refreshed: an item text contains a ' +
       'render marker — hand-fix the store, then bee inbox render\n' };
   }
-  const res = renderIntoStatus(text, view, statusPath);
-  if (res.err) {
-    return { err: 'status view not refreshed: ' +
-      res.err.replace(/^bee inbox render: /, '') };
-  }
   try {
     announceWrite(statusPath);
-    atomicWrite(statusPath, res.text);
+    atomicWrite(statusPath,
+      deriveStatusFile(view, statusRepoName(statusPath)));
   } catch (e) {
     return { err: `status view not refreshed: cannot write ${statusPath}: ` +
       `${e.message}\n` };
@@ -1796,7 +1777,7 @@ function refreshStatusRegion(inboxStorePath, statusPath) {
   return { ok: `status view refreshed: ${statusPath}\n` };
 }
 
-// Shared mutation-epilogue: refresh the region at statusPath
+// Shared mutation-epilogue: refresh the status view at statusPath
 // (rendered from inboxStorePath) and fold the note into the command
 // result without failing it.
 function withRegionRefresh(inboxStorePath, statusPath, base) {
