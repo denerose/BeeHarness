@@ -1397,6 +1397,54 @@ function inboxAdd(args) {
   });
 }
 
+// P9 task 1 — the origin class split: keeper-origin items (the
+// keeper's own thoughts) pin above agent-origin items in every
+// view; age order holds within each class. The list and the
+// render region share these helpers so both views split the
+// same way.
+function originOf(it) {
+  return it.origin === 'keeper' ? 'keeper' : 'other';
+}
+
+function oldestOf(list) {
+  const age = (it) => Date.parse(it.opened) || 0;
+  return list.reduce((a, b) => age(a) <= age(b) ? a : b);
+}
+
+// Addressee groups (alphabetical), each split into keeper-origin
+// and agent-origin blocks — keeper first, each age-sorted. Split
+// headers appear only when a group mixes origin classes.
+function inboxGroupBlocks(open) {
+  const age = (it) => Date.parse(it.opened) || 0;
+  const groups = new Map();
+  for (const it of open) {
+    if (!groups.has(it.addressee)) groups.set(it.addressee, []);
+    groups.get(it.addressee).push(it);
+  }
+  const names = [...groups.keys()].sort((a, b) =>
+    a.toLowerCase() < b.toLowerCase() ? -1 :
+      a.toLowerCase() > b.toLowerCase() ? 1 : 0);
+  return names.map((name) => {
+    const g = groups.get(name);
+    const keeper = g.filter((it) => originOf(it) === 'keeper')
+      .sort((x, y) => age(x) - age(y));
+    const other = g.filter((it) => originOf(it) !== 'keeper')
+      .sort((x, y) => age(x) - age(y));
+    return { name, items: g, keeper, other,
+      mixed: keeper.length > 0 && other.length > 0 };
+  });
+}
+
+// A group's renderable blocks: [classLabel, items] pairs — the
+// label names the origin class for a split block and is null for
+// a pure group (no split to show).
+function originBlocksOf(grp) {
+  if (!grp.mixed) {
+    return [[null, grp.keeper.length > 0 ? grp.keeper : grp.other]];
+  }
+  return [['keeper', grp.keeper], ['other', grp.other]];
+}
+
 function inboxList(args) {
   const f = flags(args, {
     for: { type: 'string' },
@@ -1434,16 +1482,26 @@ function inboxList(args) {
     out += (f.values.check ? '--check: would mark taken: '
       : 'marked taken: ') + toStamp.map((i) => i.id).join(', ') + '\n';
   }
-  for (const it of view) {
-    if (f.values.full) {
-      out += `${it.id} · ${it.addressee} · ${it.state} · ` +
-        `${ageOf(it.opened)} · ${it.text}\n` +
-        `  origin: ${it.origin} · ref: ${it.ref} · ` +
-        `opened: ${it.opened} · taken: ${it.taken} · done: ${it.done}` +
-        (it.note !== undefined ? ` · note: ${it.note}` : '') + '\n';
-    } else {
-      out += `${it.id} · ${it.addressee} · ${ageOf(it.opened)} · ` +
-        `${truncText(it.text)}\n`;
+  for (const grp of inboxGroupBlocks(view)) {
+    out += `\n${grp.name} (${grp.items.length} open · oldest ` +
+      `${ageOf(oldestOf(grp.items).opened)}):\n`;
+    for (const [cls, block] of originBlocksOf(grp)) {
+      if (cls !== null) {
+        out += `\n${cls} (${block.length} open · oldest ` +
+          `${ageOf(oldestOf(block).opened)}):\n`;
+      }
+      for (const it of block) {
+        if (f.values.full) {
+          out += `${it.id} · ${it.addressee} · ${it.state} · ` +
+            `${ageOf(it.opened)} · ${it.text}\n` +
+            `  origin: ${it.origin} · ref: ${it.ref} · ` +
+            `opened: ${it.opened} · taken: ${it.taken} · done: ${it.done}` +
+            (it.note !== undefined ? ` · note: ${it.note}` : '') + '\n';
+        } else {
+          out += `${it.id} · ${it.addressee} · ${ageOf(it.opened)} · ` +
+            `${truncText(it.text)}\n`;
+        }
+      }
     }
   }
   if (toStamp.length > 0 && !f.values.check) {
@@ -1527,11 +1585,17 @@ function inboxDone(args) {
   }
   const w = writeInbox(storePath, r.items);
   if (w) return { code: 1, out: '', err: w };
+  // P9 task 1 — resolving a keeper-origin item carries its origin
+  // in the output: the audit trail the report review-walk reads.
+  const originLine = it.origin === 'keeper'
+    ? `${it.id} is keeper-origin — resolved by the keeper's word ` +
+      `(recorded via --note)\n`
+    : '';
   return withRegionRefresh(storePath,
     f.values.status ? path.resolve(f.values.status)
       : derivedStatusPath(storePath),
-    { code: 0, out: `${it.id} done — bee inbox render refreshes ` +
-      `the status view\n`, err: '' });
+    { code: 0, out: originLine + `${it.id} done — bee inbox render ` +
+      `refreshes the status view\n`, err: '' });
 }
 
 // ---- render (P4 Task 2 — the status file's marked inbox region) ----
@@ -1543,23 +1607,19 @@ const RENDER_HEADING = '## Awaiting keeper (rendered from inbox.toon)';
 function inboxRenderView(items) {
   const open = items.filter((it) => it.state !== 'done');
   if (open.length === 0) return '0 open';
-  const age = (it) => Date.parse(it.opened) || 0;
-  const oldest = open.reduce((a, b) => age(a) <= age(b) ? a : b);
-  const groups = new Map();
-  for (const it of open) {
-    if (!groups.has(it.addressee)) groups.set(it.addressee, []);
-    groups.get(it.addressee).push(it);
-  }
-  const names = [...groups.keys()].sort((a, b) =>
-    a.toLowerCase() < b.toLowerCase() ? -1 :
-      a.toLowerCase() > b.toLowerCase() ? 1 : 0);
-  let out = `${open.length} open · oldest ${ageOf(oldest.opened)}`;
-  for (const name of names) {
-    const g = groups.get(name).sort((x, y) => age(x) - age(y));
-    out += `\n\n${name} (${g.length} open · oldest ${ageOf(g[0].opened)}):`;
-    for (const it of g) {
-      const ref = it.ref && it.ref !== '-' ? ` · ref: ${it.ref}` : '';
-      out += `\n- ${it.id} · ${ageOf(it.opened)} — ${it.text}${ref}`;
+  let out = `${open.length} open · oldest ${ageOf(oldestOf(open).opened)}`;
+  for (const grp of inboxGroupBlocks(open)) {
+    out += `\n\n${grp.name} (${grp.items.length} open · oldest ` +
+      `${ageOf(oldestOf(grp.items).opened)}):`;
+    for (const [cls, block] of originBlocksOf(grp)) {
+      if (cls !== null) {
+        out += `\n${cls} (${block.length} open · oldest ` +
+          `${ageOf(oldestOf(block).opened)}):`;
+      }
+      for (const it of block) {
+        const ref = it.ref && it.ref !== '-' ? ` · ref: ${it.ref}` : '';
+        out += `\n- ${it.id} · ${ageOf(it.opened)} — ${it.text}${ref}`;
+      }
     }
   }
   return out;
