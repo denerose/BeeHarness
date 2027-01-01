@@ -27,11 +27,15 @@ commit-record ruling were delivered into a drawer.
    > Read `bee inbox list --for <role>` at session start; open
    > items are pending work.
 
-   Execution: keeper's word → PP edits both role files → one
-   commit (the rare committed class).
+   Delivery: the P8-D4 precedent — the P9 KICKOFF assigns PP this
+   as a pre-loop relay task (law lands before the loop opens; PO
+   verifies then plans). Not free-floating on the keeper's word:
+   out-of-queue work reaches PO only via the keeper at kickoff or
+   a phase home.
 
-2. **IN-003 re-delivery** — after the law lands, PO reads the queue
-   at its next session start; re-send only if the item reads stale
+2. **IN-003 re-delivery** — after the law lands, PO's next session
+   start reads the queue through the new ritual (P9's own kickoff
+   is that session start); re-send only if the item reads stale
    after that. No new content.
 
 3. **Commit-record re-rule** — never reached PO, so never
