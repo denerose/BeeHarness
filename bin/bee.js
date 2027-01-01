@@ -5339,9 +5339,11 @@ commands:
                             decision inventory itself is exempt —
                             it is expected pre-close); then flip
                             the phase row → done + close note and
-                            stamp its unstamped design docs
-                            (missing row: informational, never
-                            a failure)
+                            stamp its unstamped design docs, then
+                            commit the tail — row flip + tracked
+                            stamp writes, one commit before the
+                            push (missing row: informational,
+                            never a failure)
                   3 rest    persistent worktree on phase/<n>
                             detached at main (skipped when none)
                   4 delete  branch phase/<n> (-d, merged only)
@@ -5452,6 +5454,32 @@ function phaseFindPlan(root, n) {
       'then re-run\n' };
   }
   return { plan: hits[0].file, header: hits[0].header };
+}
+
+// The phase's plan as it lives on the phase BRANCH tree — the
+// close's plan fallback (a plan written during the phase may not
+// be on main yet; it arrives with the close merge). Returns
+// { plan, header } — plan is the repo-relative path, since the
+// main checkout may not hold the file — or null when the branch
+// tree carries no unambiguous P<n> plan. The shared lookups
+// (list, inventory) stay main-tree; only the close falls back.
+function phaseBranchPlan(root, branch, n) {
+  const ls = phaseGit(root, ['ls-tree', '--name-only', branch,
+    '.hivemind/plans/']);
+  if (ls.status !== 0) return null;
+  const hits = [];
+  for (const rel of ls.stdout.split('\n')
+      .filter((x) => x.endsWith('.md'))) {
+    const show = phaseGit(root, ['show', `${branch}:${rel}`]);
+    if (show.status !== 0) continue;
+    const parsed = parsePlanHeader(show.stdout, path.basename(rel));
+    if (parsed.err) continue;
+    const pm = /^p(\d+)$/i.exec((parsed.header.phase || '').trim());
+    if (pm !== null && Number(pm[1]) === n) {
+      hits.push({ plan: rel, header: parsed.header });
+    }
+  }
+  return hits.length === 1 ? hits[0] : null;
 }
 
 // The worktree holding <branch> checked out (null when none) —
@@ -5776,7 +5804,11 @@ function phaseRowDesigns(cell) {
 // placeholder) and stamp the row's unstamped design docs via
 // scripts/design.sh (cwd = the closed repo; refusals informational).
 // Flip, note, and (implemented @ …) annotations land in ONE atomic
-// row write. Returns { lines, written }; a missing row, an
+// row write. Returns { lines, written, file, stampedDocs } — file
+// is the board's repo-relative path (undefined when no board was
+// found), stampedDocs the repo-relative docs this run stamped or
+// recovered (the close's tail commit adds the tracked ones; the
+// rest are local-fluid and stay untracked); a missing row, an
 // already-done row, and design refusals are informational lines —
 // never failures. Only the row write itself failing sets err.
 function phaseRowFlip(root, n, mergeSha, check) {
@@ -5785,19 +5817,19 @@ function phaseRowFlip(root, n, mergeSha, check) {
   if (found.none !== undefined) {
     lines.push(`  phase row: ${found.none} — ` +
       (check ? 'would skip\n' : 'flip skipped\n'));
-    return { lines, written: false };
+    return { lines, written: false, stampedDocs: [] };
   }
   const rel = path.relative(root, found.file);
   const cells = found.lines[found.rowIdx].split('|');
   if (cells.length < 9) {
     lines.push(`  phase row: ${rel} row does not follow the 7-column ` +
       `template — ${check ? 'would skip' : 'flip skipped'}\n`);
-    return { lines, written: false };
+    return { lines, written: false, file: rel, stampedDocs: [] };
   }
   const statusOld = cells[3].trim();
   if (statusOld === 'done') {
     lines.push(`  phase row: P${n} already done — no-op (${rel})\n`);
-    return { lines, written: false };
+    return { lines, written: false, file: rel, stampedDocs: [] };
   }
   const designs = phaseRowDesigns(cells[4]);
   const todo = designs.filter((d) => !d.stamped);
@@ -5809,10 +5841,11 @@ function phaseRowFlip(root, n, mergeSha, check) {
     lines.push(todo.length === 0 ? designNote
       : `  designs: would stamp ${todo
           .map((d) => path.join('.hivemind', d.entry)).join(', ')}\n`);
-    return { lines, written: false };
+    return { lines, written: false, file: rel, stampedDocs: [] };
   }
   // stamp the unstamped docs first — annotations ride the row write
   const stamped = [];
+  const stampedDocs = [];
   for (const d of todo) {
     const r = runDesignScript(
       ['implement', path.join('.hivemind', d.entry),
@@ -5820,6 +5853,7 @@ function phaseRowFlip(root, n, mergeSha, check) {
       { cwd: root, prog: 'bee phase close' });
     if (r.code === 0) {
       stamped.push(d);
+      stampedDocs.push(path.join('.hivemind', d.entry));
       lines.push(`  designs: ${path.join('.hivemind', d.entry)} — ` +
         `stamped (implemented @ ${mergeSha})\n`);
     } else {
@@ -5830,6 +5864,7 @@ function phaseRowFlip(root, n, mergeSha, check) {
       const rec = phaseDesignStampOf(root, d.entry);
       if (rec !== null) {
         stamped.push({ ...d, sha: rec });
+        stampedDocs.push(path.join('.hivemind', d.entry));
         lines.push(`  designs: ${path.join('.hivemind', d.entry)} — ` +
           `recovered (implemented @ ${rec})\n`);
       } else {
@@ -5859,13 +5894,13 @@ function phaseRowFlip(root, n, mergeSha, check) {
   try {
     atomicWrite(found.file, newLines.join('\n'));
   } catch (e) {
-    return { lines,
+    return { lines, file: rel, stampedDocs,
       err: `  phase row: cannot write ${rel}: ${e.message}\n` +
         '  fix: repair the write, then re-run — the merge landed; ' +
         'the row flip is idempotent\n' };
   }
   lines.unshift(`  phase row: P${n} ${statusOld} → done (${rel})\n`);
-  return { lines, written: true };
+  return { lines, written: true, file: rel, stampedDocs };
 }
 
 function phaseClose(args) {
@@ -5904,8 +5939,17 @@ function phaseClose(args) {
   }
   const branchSha = phaseGit(root, ['rev-parse', '--short', branch])
     .stdout.trim();
-  const found = phaseFindPlan(root, n);
-  if (found.err) return { code: 1, out: out.join(''), err: found.err };
+  let found = phaseFindPlan(root, n);
+  if (found.err !== undefined) {
+    // a plan written during the phase may live only on the phase
+    // branch — it reaches main with the close merge. Look in the
+    // branch tree before refusing.
+    const fromBranch = phaseBranchPlan(root, branch, n);
+    if (fromBranch === null) {
+      return { code: 1, out: out.join(''), err: found.err };
+    }
+    found = fromBranch;
+  }
   const slug = path.basename(found.plan, '.md');
   out.push(`plan: ${slug}\n`);
   const suite = (found.header.suite || '').trim();
@@ -6045,13 +6089,59 @@ function phaseClose(args) {
     ? `2 · merge · already merged (no merge commit) · ${mergeSha}\n`
     : `2 · merge · --no-ff ${branch} → main · ${mergeSha}\n`);
 
-  // step 2 tail — the phase-row flip + design stamps (mechanical;
-  // missing rows, already-done rows, and design refusals are
-  // informational — only a failed row write fails the close)
+  // step 2 tail — the phase-row flip + design stamps + the tail
+  // commit (mechanical; missing rows, already-done rows, and
+  // design refusals are informational — only a failed row write
+  // or a failed tail commit fails the close)
   const flip = phaseRowFlip(root, n, mergeSha, false);
   out.push(...flip.lines);
   if (flip.err !== undefined) {
     out.push(flip.err);
+    return { code: 1, out: out.join(''), err: '' };
+  }
+
+  // step 2 tail, part 2 — commit the mechanical tail (IN-007 fix):
+  // the row flip plus any TRACKED stamp writes land in ONE commit
+  // BEFORE the push (step 6), so a 0-exit close is a complete
+  // close — the operator's "commit the row" step is gone. Docs the
+  // sweep left untracked (local-fluid) are never force-added: the
+  // row annotation carries the stamp info, the doc's own machine
+  // block is local. Re-runs after completion stage nothing — the
+  // staged-diff guard skips the commit (idempotence).
+  const tailPaths = [];
+  if (flip.file !== undefined) tailPaths.push(flip.file);
+  for (const doc of flip.stampedDocs) {
+    if (phaseGit(root, ['ls-files', '--error-unmatch', '--', doc])
+        .status === 0) {
+      tailPaths.push(doc);
+    }
+  }
+  let tailFail = null;
+  for (const p of tailPaths) {
+    const a = phaseGit(root, ['add', '--', p]);
+    if (a.status !== 0) {
+      tailFail = `cannot stage ${p}: ` +
+        `${firstOutputLine(a) || `git exit ${a.status}`}`;
+      break;
+    }
+  }
+  if (tailFail === null &&
+      phaseGit(root, ['diff', '--cached', '--quiet']).status !== 0) {
+    const c = phaseGit(root, ['commit', '-m',
+      `P${n} row: done, designs stamped at close`]);
+    if (c.status !== 0) {
+      tailFail = firstOutputLine(c) || `git exit ${c.status}`;
+    } else {
+      out.push(`  tail: committed 'P${n} row: done, designs stamped at ` +
+        `close'\n`);
+    }
+  } else if (tailFail === null) {
+    out.push('  tail: nothing staged — commit skipped\n');
+  }
+  if (tailFail !== null) {
+    out.push(`  tail: FAIL · ${tailFail}\n`);
+    out.push('  fix: the merge landed and the row is written — stage ' +
+      'and commit the tail by hand, then re-run to finish\n');
     return { code: 1, out: out.join(''), err: '' };
   }
 
@@ -6112,9 +6202,7 @@ function phaseClose(args) {
     }
     out.push('6 · push · origin main · pushed\n');
   }
-  out.push(flip.written
-    ? 'next: commit the phase-row flip\n'
-    : 'next: bee phase list shows what remains\n');
+  out.push('next: bee phase list shows what remains\n');
   return { code: 0, out: out.join(''), err: '' };
 }
 
