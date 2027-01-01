@@ -8,8 +8,9 @@ merge: -
 -->
 
 **Date:** 2027-01-01
-**Status (prose mirror):** live — planned on keeper direction; the
-executions below are NOT run; each lands on the keeper's word.
+**Status (prose mirror):** live — planned on keeper direction;
+executions NOT run. The law lines land via the P9 kickoff relay;
+bit-work delivery (item 5) is live PP practice now.
 
 ## The gap
 
@@ -20,9 +21,11 @@ commit-record ruling were delivered into a drawer.
 
 ## The plan
 
-1. **The read-side law** — one line each in
-   `roles/project-orchestrator.md` and `roles/keeper-secretary.md`
-   (continuity sections), drafted:
+1. **The read-side law** — one line each in THREE role files:
+   `roles/project-orchestrator.md`, `roles/keeper-secretary.md`,
+   and `roles/power-planner.md` (PP's own — the gap found in
+   review: PP receives KS's routed notes and has no read ritual
+   either), drafted:
 
    > Read `bee inbox list --for <role>` at session start; open
    > items are pending work.
@@ -52,15 +55,19 @@ commit-record ruling were delivered into a drawer.
    small work; delivery to a RUNNING recipient is one command:
    `paseo send <agent-id> "IN-N: <one line>"` (the researched
    channel, `docs/research/paseo-session-messaging.md` — zero new
-   machinery). Standing practice: bug fixes, defects, and
-   mechanical landings of already-ruled lines are MAINTENANCE, not
-   direction — deliverable agent-to-agent without the keeper,
-   while anything choosing between futures stays keeper-gated.
-   KS ROUTING RULED (keeper, 2027-01-01): KS does NOT send to PO —
-   KS sends to PP (`paseo send` into the running power-planner
-   session), and PP triages: maintenance → PP delivers to PO as
-   inbox item + send; direction → the keeper. KS is pure courier,
-   PP holds the judgment.
+   machinery). Classification: bug fixes, defects, and mechanical
+   landings of already-ruled lines are MAINTENANCE, not direction —
+   deliverable agent-to-agent without the keeper; anything
+   choosing between futures stays keeper-gated. LIVE NOW as PP
+   practice (PP delivers maintenance to PO as inbox item + send);
+   the recipients' read half lands at P9 (item 1). KS ROUTING
+   RULED (keeper, 2027-01-01): KS does NOT send to PO — KS sends
+   to PP, and PP triages: maintenance → PP delivers to PO;
+   direction → the keeper. KS is pure courier, PP holds the
+   judgment. The direct-delivery exception (keeper-dictated
+   verbatim messages straight to PO) was considered and DEFERRED
+   2027-01-01 — address only if real friction appears; do not
+   re-litigate.
 
 ## Feeds
 
