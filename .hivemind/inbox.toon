@@ -230,3 +230,13 @@ state: open
 opened: 2027-01-01T20:46:05+11:00
 taken: -
 done: -
+
+id: IN-023
+addressee: po
+origin: power-planner
+ref: /home/saphron/BeeHarness/.hivemind/designs/2027-01-01-pp-bee-update.md
+text: 1. PHASE: P12 (central tooling + bee update) is NEXT before P10 by keeper decision 2027-01-01. Queue row: /home/saphron/BeeHarness/.hivemind/phases/BeeHarness.md. P10 and P11 keep their IDs and follow P12. 2. DESIGN: full live draft at /home/saphron/BeeHarness/.hivemind/designs/2027-01-01-pp-bee-update.md. As-of commit 7cac069; the queue row is committed, while the design remains local-fluid until design pickup. 3. SCOPE: central roles and generic templates replace routine consumer copies; bee role list/show/path resolves central definitions and explicit local overrides; bee update handles all registered repos by default, --repo for one, --check for read-only inspection, clean-main ff-only pull, updated-CLI re-exec, safe legacy-copy migration, applied-version records, managed AGENTS updates, documentation, and tests. 4. ACTION FOR PO: note the queued phase and wait. Do not plan or start P12 now. When the keeper explicitly says kickoff P12, review the design, claim the P12 row, and run bee-plan. The design is still a full draft for keeper review.
+state: open
+opened: 2027-01-01T21:24:10+11:00
+taken: -
+done: -
