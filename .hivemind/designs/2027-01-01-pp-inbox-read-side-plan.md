@@ -56,8 +56,11 @@ commit-record ruling were delivered into a drawer.
    mechanical landings of already-ruled lines are MAINTENANCE, not
    direction — deliverable agent-to-agent without the keeper,
    while anything choosing between futures stays keeper-gated.
-   KS gets the same sending right, awaiting the keeper's ruling
-   (marked here, not enacted).
+   KS ROUTING RULED (keeper, 2027-01-01): KS does NOT send to PO —
+   KS sends to PP (`paseo send` into the running power-planner
+   session), and PP triages: maintenance → PP delivers to PO as
+   inbox item + send; direction → the keeper. KS is pure courier,
+   PP holds the judgment.
 
 ## Feeds
 
