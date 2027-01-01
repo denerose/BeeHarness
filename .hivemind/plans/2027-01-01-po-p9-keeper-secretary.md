@@ -68,6 +68,9 @@ checks:
     expect: exit 0
     files: [bin/bee.js, tests/bee-phase-close-commit.test.mjs]
 suite: node --test tests/*.test.mjs
+task-1: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task1-verify-r1.md
+task-2: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task2-verify-r1.md
+task-3: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task3-verify-r1.md
 -->
 
 ## Task 1: keeper-origin class — pinned in every inbox view
@@ -157,10 +160,10 @@ test('agent-origin items keep the plain done output', () => {
 });
 ```
 
-- [ ] Step: implement the ordering + done-line in `bin/bee.js` (inboxList group split; render group split; done origin line).
-- [ ] Step: run `node --test tests/bee-inbox-keeper-class.test.mjs` — all pass.
-- [ ] Step: run `node --test tests/bee-render.test.mjs tests/bee-inbox.test.mjs` — no regressions (region/list shape changes are covered by the new assertions; update stale expectations in those files ONLY where the split headers changed the shape, minimum-change edits).
-- [ ] Commit: `pin keeper-origin items in inbox views`
+- [x] Step: implement the ordering + done-line in `bin/bee.js` (inboxList group split; render group split; done origin line).
+- [x] Step: run `node --test tests/bee-inbox-keeper-class.test.mjs` — all pass.
+- [x] Step: run `node --test tests/bee-render.test.mjs tests/bee-inbox.test.mjs` — no regressions (region/list shape changes are covered by the new assertions; update stale expectations in those files ONLY where the split headers changed the shape, minimum-change edits).
+- [x] Commit: `pin keeper-origin items in inbox views`
 
 ## Task 2: capture gains --origin
 
@@ -213,9 +216,9 @@ test('capture rejects multi-line origin', () => {
 });
 ```
 
-- [ ] Step: implement the flag + validation + usage line.
-- [ ] Step: run `node --test tests/bee-capture-origin.test.mjs` — all pass.
-- [ ] Commit: `add --origin to bee capture`
+- [x] Step: implement the flag + validation + usage line.
+- [x] Step: run `node --test tests/bee-capture-origin.test.mjs` — all pass.
+- [x] Commit: `add --origin to bee capture`
 
 ## Task 3: keeper-inbox review line in the phase-start checkpoint
 
@@ -232,9 +235,9 @@ Insert one bullet into the phase-start checkpoint's bullet list, immediately aft
   the queue across a phase boundary.
 ```
 
-- [ ] Step: make the edit above — mid-line, inside the first standing-checkpoint bullet: insert after the sentence ending "…each with alternatives and a recommendation, ruled up front." and before "Includes a named", keeping the bullet's continuation-line indentation.
-- [ ] Step: run `grep -q "keeper-inbox review" roles/project-orchestrator.md` — exit 0.
-- [ ] Commit: `add keeper-inbox review to phase-start checkpoint`
+- [x] Step: make the edit above — mid-line, inside the first standing-checkpoint bullet: insert after the sentence ending "…each with alternatives and a recommendation, ruled up front." and before "Includes a named", keeping the bullet's continuation-line indentation.
+- [x] Step: run `grep -q "keeper-inbox review" roles/project-orchestrator.md` — exit 0.
+- [x] Commit: `add keeper-inbox review to phase-start checkpoint`
 
 ## Task 4: bee report becomes the tracker (fresh report, ADR-008 amendment)
 
