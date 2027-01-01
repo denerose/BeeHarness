@@ -75,6 +75,8 @@ task-4: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind
 task-6: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task6-verify-r1.md
 task-5: done 2027-01-01T16:25:52+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task5-verify-r1.md
 task-7: done 2027-01-01T16:33:20+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task7-verify-r2.md
+task-8: done 2027-01-01T16:54:15+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task8-verify-r1.md
+task-9: done 2027-01-01T16:54:15+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task9-verify-r2.md
 -->
 
 ## Task 1: keeper-origin class — pinned in every inbox view
@@ -724,10 +726,10 @@ test('pick-up of a clean committed live doc pins the prior commit', () => {
 });
 ```
 
-- [ ] Step: implement the snapshot commit in `design.sh`'s pick-up (empty-commit guard).
-- [ ] Step: run `node --test tests/bee-design-pickup-snapshot.test.mjs` — all pass.
-- [ ] Step: run `node --test tests/bee-design.test.mjs` — existing design tests still pass (adjust only fixtures that assumed pick-up never commits).
-- [ ] Commit: `design pick-up snapshots and commits the doc`
+- [x] Step: implement the snapshot commit in `design.sh`'s pick-up (empty-commit guard).
+- [x] Step: run `node --test tests/bee-design-pickup-snapshot.test.mjs` — all pass.
+- [x] Step: run `node --test tests/bee-design.test.mjs` — existing design tests still pass (adjust only fixtures that assumed pick-up never commits).
+- [x] Commit: `design pick-up snapshots and commits the doc`
 
 ## Task 9: phase close commits its mechanical tail (IN-007 fix)
 
@@ -845,9 +847,9 @@ test('re-run close after completion is a clean no-op', () => {
 });
 ```
 
-- [ ] Step: implement the tail commit (staged-guard, pre-push ordering).
-- [ ] Step: run `node --test tests/bee-phase-close-commit.test.mjs tests/bee-phase.test.mjs` — all pass.
-- [ ] Commit: `phase close commits row flip and stamps before push`
+- [x] Step: implement the tail commit (staged-guard, pre-push ordering).
+- [x] Step: run `node --test tests/bee-phase-close-commit.test.mjs tests/bee-phase.test.mjs` — all pass.
+- [x] Commit: `phase close commits row flip and stamps before push`
 
 ## Phase exit
 
