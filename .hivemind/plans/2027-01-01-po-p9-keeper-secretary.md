@@ -71,6 +71,8 @@ suite: node --test tests/*.test.mjs
 task-1: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task1-verify-r1.md
 task-2: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task2-verify-r1.md
 task-3: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task3-verify-r1.md
+task-4: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task4-verify-r1.md
+task-6: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task6-verify-r1.md
 -->
 
 ## Task 1: keeper-origin class — pinned in every inbox view
@@ -358,6 +360,12 @@ test('--check prints without writing; removed flags error', () => {
 - [ ] Step: run `node --test tests/bee-report-tracker.test.mjs tests/bee-render.test.mjs` — all pass.
 - [ ] Commit: `replace zoned report with the store-derived tracker`
 
+Task notes (review r1, recorded): Done-since reads TASK-TIER logbook
+entries only (LOGBOOK_TASK_RE — the same scope as the `bee logbook`
+index); phase-review/plan-review/decisions entries are out of scope.
+Also recorded: the 20-entry cap applies with OR without a walk stamp
+(list-safety; the `… and N more` marker always shows what was cut).
+
 ## Task 5: bee report review — the walk
 
 **Files:** modify `bin/bee.js` (new `report review` subcommand + config read/write); create `tests/bee-report-review.test.mjs`
@@ -573,11 +581,11 @@ test('--check prints, writes nothing', () => {
 });
 ```
 
-- [ ] Step: implement the full-file regen (single writer).
-- [ ] Step: land the four law edits (verbatim above; the AGENTS.md bullet replaces the old status-surface bullet wholesale).
-- [ ] Step: update `tests/bee-render.test.mjs` render-region tests to the regen shape (the region tests that asserted merge-with-prose behavior flip to replacement assertions — same intent, new contract).
-- [ ] Step: run `node --test tests/bee-status-view.test.mjs tests/bee-render.test.mjs` — all pass.
-- [ ] Commit: `status becomes derived view with single writer`
+- [x] Step: implement the full-file regen (single writer).
+- [x] Step: land the four law edits (verbatim above; the AGENTS.md bullet replaces the old status-surface bullet wholesale).
+- [x] Step: update `tests/bee-render.test.mjs` render-region tests to the regen shape (the region tests that asserted merge-with-prose behavior flip to replacement assertions — same intent, new contract).
+- [x] Step: run `node --test tests/bee-status-view.test.mjs tests/bee-render.test.mjs` — all pass.
+- [x] Commit: `status becomes derived view with single writer`
 
 ## Task 7: commit-record sweep — untrack the derived and the fluid (IN-005 rides)
 
