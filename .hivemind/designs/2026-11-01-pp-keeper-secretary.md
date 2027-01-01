@@ -128,3 +128,46 @@ lands (PP, law window at P9).
 P9 (the build: tooling around the minted role); P4 (the capture
 command, the report zone, and the kickoff check ride existing
 builds); PL-PP-009 (resolves here).
+
+## P9 plan-input addendum (2027-01-01 — answers IN-013's four gaps)
+
+**1. Fresh tracker format (PP designs it, here):** the tracker is
+the KS-altitude gather rendered — sections: IN FLIGHT (current
+phase row + task state via `bee task show`), DONE SINCE (logbook
+index since last walk), NEEDS THE KEEPER (inbox items addressed to
+keeper, keeper-origin pinned first, ages shown), NEXT (phase-queue
+top + open parked with phase homes). Everything derives from the
+stores (inbox, phases, logbook index, park, design stamps); the
+tracker file is a local render, regenerated on demand — no
+hand-maintained zones at all. The old Keeper's-list zone dies; its
+content = inbox items with origin=keeper (pinned, never aged,
+resolved only by the keeper per the zone law, now enforced by the
+store class not by hand-editing rules). The review-walk lane
+boundary stands: keeper-origin items are KS's to walk; agent
+sections regenerate; KS flags, never edits.
+
+**2. Status shape (simpler than the map's wording):** status
+becomes a DERIVED VIEW, not a new store — everything it showed is
+derivable: asks live in the inbox, phases in the phase list,
+design state in stamps, drift in `bee design status`. The status
+file is CLI-written only (the render command is its single
+writer), local, untracked. The hand-maintained escalations were
+messages — they are inbox items now (IN-003's migration). No
+structured fields remain for agent free text anywhere.
+
+**3. ADR-008 amendment (verbatim, lands at the fresh report's
+landing, PP's law window):**
+> Amendment (2027-01-01, P9): the interim keeper-report clause is
+> superseded — the keeper-facing report is a per-repo derived
+> render (the KS tracker), regenerated from the stores, local and
+> untracked; no hand-maintained zones; keeper-owned content lives
+> as inbox items with origin=keeper (pinned, never aged, resolved
+> only by the keeper in conversation). The oversight model itself
+> is unchanged: authority-not-attention, digests over files,
+> silence-accepts, explicit-yes list, sampling over read-all.
+
+**4. Keeper-notes check placement:** the session-start half is the
+read-side lines (landed, all three role files). The kickoff half
+is one line in PO's phase-start checkpoint — "the kickoff card
+includes a keeper-inbox review: keeper-origin items surface as
+pending direction" — a P9 build task editing PO's role file.
