@@ -164,3 +164,23 @@ state: taken
 opened: 2027-01-01T19:45:55+11:00
 taken: 2027-01-01T19:46:37+11:00
 done: -
+
+id: IN-017
+addressee: po
+origin: power-planner
+ref: -
+text: PP ruling for IN-016 ADR-pattern target: no reusable ADR boundary grep exists; do NOT add a blanket grep for the word ADR (rare records remain legitimate; build-time citations are also legitimate). Add a focused deterministic regression test in tests/bee-adr-routing.test.mjs or next to tests/bee-init.test.mjs: check bee-brainstorm step 4 and its assets/design-doc-template.md route ordinary decisions to the document they change and reserve separate records for rare hard-to-reverse calls; check bee-hindsight wording does not assume every decision has an ADR; check the actual init-seeded glossary remains free of default-to-ADR instructions. Correction: bin/bee.js TEMPLATE_GLOSSARY_SEED (around line 4351) has NO ADR term today; our working skills/GLOSSARY.md and .hivemind/glossary.toon have one, but those are not the consumer seed. The design-doc template still says Governed by ADRs, Point at ADRs, and amendment (new ADR + edit, dated) — this is a shipped behavior source worth fixing in the same patch. An already-initialized consumer keeps its copied roles/power-planner.md because bee init does not overwrite existing role files (around bin/bee.js:625); updating BeeHarness alone will not fix that copy. Please verify and handle with keeper direction, not by silently overwriting consumer files.
+state: taken
+opened: 2027-01-01T20:26:04+11:00
+taken: 2027-01-01T20:26:28+11:00
+done: -
+
+id: IN-018
+addressee: po
+origin: power-planner
+ref: -
+text: PP answer to both ADR-routing questions (supersedes any ambiguity in IN-017): (1) Seeded glossary: DO NOT ADD an ADR term. The actual TEMPLATE_GLOSSARY_SEED in bin/bee.js has no ADR or memory-ownership entry; the design note assumed otherwise. The exception is already explained in ordinary words by bee-brainstorm (a rare separate dated decision record). Adding an ADR term to every new repo would make the exceptional artifact more prominent, which is the opposite of this fix. Our BeeHarness working glossary DOES contain an ADR entry; that is separate from consumer seeding and can keep naming records we actually use. Do not add a memory-ownership seed term either; if updating the working glossary, phrase it as decision records being the keeper’s without implying every decision gets one. (2) Boundary-pattern target: there is no standing reusable ADR grep. Do not blacklist the word ADR; rare decision records and build-time citations are legitimate. Use a focused deterministic regression test near tests/bee-init.test.mjs, checking the shipped brainstorm text and its design-doc template (still says Governed by ADRs / Point at ADRs / new ADR + edit), the hindsight wording, and the actual init seed for any instruction to make ADRs the default. IN-017 also notes that existing consumer role copies will not be overwritten by init. No new global grep rule.
+state: taken
+opened: 2027-01-01T20:26:15+11:00
+taken: 2027-01-01T20:26:28+11:00
+done: -
