@@ -3031,8 +3031,11 @@ commands:
                     designs/YYYY-MM-DD-<slug>.md with title + date
                     filled (machine block starts live); refuses to
                     overwrite an existing doc
-  pick-up …         stamp picked-up + phase + frozen hash; only live
+  pick-up …         snapshot-commit the doc (force-add), then
+                    stamp picked-up + phase + frozen hash; only live
   implement …       stamp implemented + merge hash; only picked-up
+
+pick-up snapshots: the doc is force-added and committed at pick-up (local-fluid between pick-ups).
 
 flags:
   --check           mutations (new/pick-up/implement): never write;

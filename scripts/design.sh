@@ -7,6 +7,11 @@
 #   design.sh implement <doc> --phase <n> --merge <hash> [--check]
 #   design.sh status [--full]
 #
+# Pick-up commits: an untracked or dirty doc is force-added and
+# snapshot-committed first (designs are local-fluid between
+# pick-ups); the stamp rides its own commit, and hash pins the
+# snapshot (the last commit when the doc is committed-clean).
+#
 # The machine block is the one defined in .hivemind/designs/TEMPLATE.md
 # (status / phase / hash / merge between `<!-- machine` and `-->`).
 # Repo context resolves from the CURRENT DIRECTORY. Bash + git only.
@@ -44,10 +49,15 @@ usage: $PROG pick-up <doc> --phase <n> [--check]
        $PROG implement <doc> --phase <n> --merge <hash> [--check]
        $PROG status [--full]
 
-  pick-up <doc> --phase <n>     stamp status picked-up + phase + hash
-                                (hash = last commit touching <doc>);
-                                adds the machine block when absent;
-                                refuses unless current status is live
+  pick-up snapshots: the doc is force-added and committed at pick-up (local-fluid between pick-ups).
+
+  pick-up <doc> --phase <n>     stamp status picked-up + phase + hash;
+                                untracked or dirty doc: snapshot
+                                commit first, hash pins the snapshot;
+                                committed and clean: hash = last
+                                commit touching <doc>; adds the
+                                machine block when absent; refuses
+                                unless current status is live
   implement <doc> --phase <n>   stamp status implemented + merge hash;
     --merge <hash>              refuses unless current status is picked-up
   status [--full]              list every doc: name · state · phase;
@@ -246,19 +256,58 @@ cmd_pick_up() {
     esac
   fi
   local from=${MB_STATUS:-live}
-  NEW_HASH=$(current_hash "$DOC_REL")
-  [[ -n $NEW_HASH ]] \
-    || refuse "pick-up $DOC_REL: no commit touches this doc — no hash to freeze" \
-      "commit the design doc first (git add $DOC_REL && git commit)"
+  # Snapshot needed when the doc is untracked (gitignored included —
+  # status hides those) or has uncommitted changes; a committed-clean
+  # doc pins the commit it already rides. This is also the
+  # empty-commit guard: no snapshot commit when there is nothing to
+  # commit for the doc.
+  local tracked=0 changes=''
+  git -C "$REPO_ROOT" ls-files --error-unmatch -- "$DOC_REL" \
+    >/dev/null 2>&1 && tracked=1
+  [[ $tracked -eq 1 ]] \
+    && changes=$(git -C "$REPO_ROOT" status --porcelain -- "$DOC_REL")
+  local snapshot=0
+  [[ $tracked -eq 0 || -n $changes ]] && snapshot=1
+  if [[ $snapshot -eq 0 ]]; then
+    NEW_HASH=$(current_hash "$DOC_REL")
+    [[ -n $NEW_HASH ]] \
+      || refuse "pick-up $DOC_REL: no commit touches this doc — no hash to freeze" \
+        "commit the design doc first (git add $DOC_REL && git commit)"
+  fi
   NEW_STATUS=picked-up
   NEW_PHASE=$PHASE
   if [[ $CHECK -eq 1 ]]; then
-    echo "check: pick-up $DOC_REL · $from → picked-up · phase $PHASE · hash $NEW_HASH (no write)"
+    if [[ $snapshot -eq 1 ]]; then
+      echo "check: pick-up $DOC_REL · $from → picked-up · phase $PHASE · snapshot commit pending — hash = the snapshot (no write)"
+    else
+      echo "check: pick-up $DOC_REL · $from → picked-up · phase $PHASE · hash $NEW_HASH (no write)"
+    fi
     return 0
   fi
+  if [[ $snapshot -eq 1 ]]; then
+    # (1) snapshot commit — the doc's PRE-STAMP content; its sha is
+    # the pin. -f: the designs dir may be gitignored (local-fluid
+    # between pick-ups).
+    git -C "$REPO_ROOT" add -f -- "$DOC_REL" \
+      || die "pick-up $DOC_REL: git add -f failed"
+    git -C "$REPO_ROOT" commit -q \
+      -m "design pick-up: $DOC_REL (snapshot) @ P$PHASE" \
+      || die "pick-up $DOC_REL: snapshot commit failed"
+    NEW_HASH=$(git -C "$REPO_ROOT" log -1 --format=%h)
+    echo "snapshot: $DOC_REL · committed pre-stamp as $NEW_HASH"
+  fi
+  # (2) stamp — status picked-up + phase + the pinned hash
   INSERT=0
   [[ $MB_HAS -eq 0 ]] && INSERT=1
   stamp_doc "$DOC_ABS"
+  # (3) stamp commit — -f stays: a directory-level gitignore rule
+  # still trips plain `git add` on tracked files (git refuses with
+  # the addIgnoredFile advice); tree clean after
+  git -C "$REPO_ROOT" add -f -- "$DOC_REL" \
+    || die "pick-up $DOC_REL: git add (stamp) failed"
+  git -C "$REPO_ROOT" commit -q \
+    -m "design pick-up: $DOC_REL (stamp) @ P$PHASE" \
+    || die "pick-up $DOC_REL: stamp commit failed"
   echo "pick-up: $DOC_REL · $from → picked-up · phase $PHASE · hash $NEW_HASH"
   echo "next: $PROG implement $DOC_REL --phase $PHASE --merge <hash> at close"
 }
