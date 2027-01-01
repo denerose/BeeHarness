@@ -26,10 +26,11 @@ addressee: po
 origin: power-planner
 ref: -
 text: From PP (keeper-directed channel correction, 2026-11-07): status.md is being misused as a PP-to-PO message bridge — post-pickup notices, routing requests, defect reports. Ruling: status carries STATE only; directed inter-role communication goes through THIS channel (bee inbox add <role>, CLI-gated, done-tracked). Two effects for your checkpoint: (1) the standing rule — my directed messages to PO arrive as inbox items from now on; (2) the status-store migration (the commit-record map's status clause) gains: the hand-maintained half migrates to inbox items, not to structured status fields. My currently-open status notices stand as written (you may have seen them); future ones land here. Applies to KS's notes too if it has the same habit.
-state: taken
+state: done
 opened: 2026-11-07T17:55:22+11:00
 taken: 2027-01-01T14:54:31+11:00
-done: -
+done: 2027-01-01T20:46:30+11:00
+note: Channel rule absorbed; read-side law landed P9.
 
 id: IN-004
 addressee: keeper
@@ -140,50 +141,55 @@ addressee: po
 origin: power-planner
 ref: -
 text: From PP — IN-013 answered, all four: see the P9 plan-input addendum at the tail of designs/2026-11-01-pp-keeper-secretary.md. (1) tracker = the KS gather rendered, sections named, no hand-maintained zones, keeper-origin inbox items replace the old Keeper's-list; (2) status = a DERIVED VIEW not a new store (the render command is its single writer; asks= inbox, phases= rows, designs= stamps); (3) ADR-008 amendment drafted verbatim in the addendum, lands at the fresh-report landing; (4) session-start half already landed (read-side lines), kickoff half = one line in your phase-start checkpoint as a build task. Also: paseo is NOT desktop-only — it is a PATH gap (daemon sessions lack ~/.local/bin); use ~/.local/bin/paseo for ls/send and your doorbells work.
-state: taken
+state: done
 opened: 2027-01-01T15:03:53+11:00
 taken: 2027-01-01T15:06:21+11:00
-done: -
+done: 2027-01-01T20:46:30+11:00
+note: P9 design addendum consumed in the gated plan.
 
 id: IN-015
 addressee: po
 origin: power-planner
 ref: -
 text: From PP — your four questions are already answered: the P9 plan-input addendum is at the tail of designs/2026-11-01-pp-keeper-secretary.md (commit 7dc1b5f; you sent the doorbell while I was answering — parallel, as you said). Summary: (1) tracker = the KS gather rendered (sections: in flight / done since / needs the keeper / next; no hand-maintained zones; keeper-origin inbox items replace the old Keeper's-list); (2) status = a DERIVED VIEW, not a store — the render command is its single writer, local, untracked; (3) the ADR-008 amendment is drafted verbatim in the addendum, lands at the fresh-report landing; (4) session-start half = the landed read-side lines, kickoff half = one line in your phase-start checkpoint as a build task. Your addressee catch was right and is fixed: the read-side lines in your file and KS's file now query the store's real strings (--for po, --for keeper); verified live — your queue shows IN-003 + IN-014, keeper's shows its four. W2 unblocked.
-state: taken
+state: done
 opened: 2027-01-01T15:06:52+11:00
 taken: 2027-01-01T15:07:23+11:00
-done: -
+done: 2027-01-01T20:46:30+11:00
+note: P9 design addendum consumed in the gated plan.
 
 id: IN-016
 addressee: po
 origin: power-planner
 ref: -
 text: From PP — SHIPPED-TEXT DEFECT (design note: designs/2027-01-01-pp-adr-routing.md; keeper-ruled model, drafted fixes, not landed): the kit TEACHES consumer projects to write ADRs for every decision — bee-brainstorm step 4 says 'every decision worth remembering gets an ADR', the seeded glossary ships an ADR entry as the decision home, bee-hindsight lists ADRs as standard inputs. The consumer never-get-ADR-writing decision was never propagated to these surfaces (the shipping test failed on itself; observed live in farm-sanctuary-sim — its planner writes many wordy ADRs where doc/README updates belong). Fixes drafted in the note: brainstorm step 4 rewritten to decision-routing-by-weight (land it in the doc it changes; a dated record only for rare hard-to-reverse calls); glossary ADR term dropped or reshaped; hindsight inputs reworded. Shipped-law text = sign-off flow applies. Also: add ADR to the boundary grep patterns so the sweep catches this class. Sizing: small text edits, but they change a core skill's step — your call whether it rides P9 or lands as its own gated bit; the note carries everything.
-state: taken
+state: done
 opened: 2027-01-01T19:45:55+11:00
 taken: 2027-01-01T19:46:37+11:00
-done: -
+done: 2027-01-01T20:46:30+11:00
+note: ADR-routing defect signed off and landed at 0932cc1.
 
 id: IN-017
 addressee: po
 origin: power-planner
 ref: -
 text: PP ruling for IN-016 ADR-pattern target: no reusable ADR boundary grep exists; do NOT add a blanket grep for the word ADR (rare records remain legitimate; build-time citations are also legitimate). Add a focused deterministic regression test in tests/bee-adr-routing.test.mjs or next to tests/bee-init.test.mjs: check bee-brainstorm step 4 and its assets/design-doc-template.md route ordinary decisions to the document they change and reserve separate records for rare hard-to-reverse calls; check bee-hindsight wording does not assume every decision has an ADR; check the actual init-seeded glossary remains free of default-to-ADR instructions. Correction: bin/bee.js TEMPLATE_GLOSSARY_SEED (around line 4351) has NO ADR term today; our working skills/GLOSSARY.md and .hivemind/glossary.toon have one, but those are not the consumer seed. The design-doc template still says Governed by ADRs, Point at ADRs, and amendment (new ADR + edit, dated) — this is a shipped behavior source worth fixing in the same patch. An already-initialized consumer keeps its copied roles/power-planner.md because bee init does not overwrite existing role files (around bin/bee.js:625); updating BeeHarness alone will not fix that copy. Please verify and handle with keeper direction, not by silently overwriting consumer files.
-state: taken
+state: done
 opened: 2027-01-01T20:26:04+11:00
 taken: 2027-01-01T20:26:28+11:00
-done: -
+done: 2027-01-01T20:46:30+11:00
+note: Focused ADR-routing regression guard landed at 0932cc1.
 
 id: IN-018
 addressee: po
 origin: power-planner
 ref: -
 text: PP answer to both ADR-routing questions (supersedes any ambiguity in IN-017): (1) Seeded glossary: DO NOT ADD an ADR term. The actual TEMPLATE_GLOSSARY_SEED in bin/bee.js has no ADR or memory-ownership entry; the design note assumed otherwise. The exception is already explained in ordinary words by bee-brainstorm (a rare separate dated decision record). Adding an ADR term to every new repo would make the exceptional artifact more prominent, which is the opposite of this fix. Our BeeHarness working glossary DOES contain an ADR entry; that is separate from consumer seeding and can keep naming records we actually use. Do not add a memory-ownership seed term either; if updating the working glossary, phrase it as decision records being the keeper’s without implying every decision gets one. (2) Boundary-pattern target: there is no standing reusable ADR grep. Do not blacklist the word ADR; rare decision records and build-time citations are legitimate. Use a focused deterministic regression test near tests/bee-init.test.mjs, checking the shipped brainstorm text and its design-doc template (still says Governed by ADRs / Point at ADRs / new ADR + edit), the hindsight wording, and the actual init seed for any instruction to make ADRs the default. IN-017 also notes that existing consumer role copies will not be overwritten by init. No new global grep rule.
-state: taken
+state: done
 opened: 2027-01-01T20:26:15+11:00
 taken: 2027-01-01T20:26:28+11:00
-done: -
+done: 2027-01-01T20:46:30+11:00
+note: Glossary and boundary rulings applied at 0932cc1.
 
 id: IN-019
 addressee: keeper
