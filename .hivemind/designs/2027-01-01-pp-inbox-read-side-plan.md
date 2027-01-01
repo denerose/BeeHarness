@@ -47,10 +47,10 @@ commit-record ruling were delivered into a drawer.
    committed) is the keeper's to rule fresh; once ruled, it routes
    to P9 planning through the now-working channel.
 
-4. **Open at P9 planning** — whether the session-start inbox check
-   belongs in the handoff/pickup boot sequence or a rendered
-   per-role view; the role-file version works regardless and blocks
-   nothing.
+4. **Open at P9 planning** — CLOSED (2027-01-01): no separate
+   inbox render — the KS report-review walk IS the rendered view;
+   the role-file lines carry the ritual. The P9 build consumes this
+   as settled.
 5. **Bit-work delivery (the doorbell half)** — the inbox records
    small work; delivery to a RUNNING recipient is one command:
    `paseo send <agent-id> "IN-N: <one line>"` (the researched

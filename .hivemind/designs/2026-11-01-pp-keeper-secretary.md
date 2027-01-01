@@ -113,6 +113,16 @@ interim-report clause is amended at the rebuild. Interim: the
 stale markdown stands untouched; P4 Task 2's store-derived render
 is the bridge, not the destination.
 
+**2027-01-01 rulings folded in (pre-P9 review):** the fresh
+report is PER-REPO — `bee report` resolves its stores from the
+CURRENT DIRECTORY, never the harness checkout (the cross-repo
+defect ruling; the report-review walk reviews the repo you are
+in); it is a LOCAL RENDER — untracked, regenerable from that
+repo's stores (the commit-record map); the cross-repo digest
+(all repos, one view) is future `~/.bee/` work, explicitly NOT
+this build; and ADR-008's interim-report clause amends when this
+lands (PP, law window at P9).
+
 ## Feeds
 
 P9 (the build: tooling around the minted role); P4 (the capture
