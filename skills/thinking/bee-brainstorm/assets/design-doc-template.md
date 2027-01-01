@@ -2,7 +2,8 @@
 
 **Date:** YYYY-MM-DD
 **Keeper:** approved in design session(s) on [dates]
-**Governed by ADRs:** [list, e.g. ADR-<n>, ADR-<m>]
+**Decision records:** [rare only; list any hard-to-reverse calls
+whose why must outlive this document]
 
 ## Purpose
 
@@ -15,8 +16,9 @@ short. A reader should understand the shape without reading code.
 
 ## Decisions this design makes
 
-Point at ADRs; don't restate them. Add one line each on what it means
-here.
+Land the decisions that change this design here. Link a separate
+dated decision record only for a rare hard-to-reverse call whose why
+must outlive this document.
 
 ## Out of scope
 
@@ -29,4 +31,6 @@ Live questions with owners. Empty is fine.
 ---
 
 *Written together with the keeper. Read-only below that: conflicts go to
-the keeper, changes happen through amendment (new ADR + edit, dated).*
+the keeper, changes happen through amendment (edit this design; add a
+separate dated decision record only for a rare hard-to-reverse call
+whose why must outlive it).*

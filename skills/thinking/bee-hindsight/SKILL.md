@@ -21,16 +21,18 @@ ran — two examples:
   actually happened), the phase list (`.hivemind/phases/`), the plan
   and its check-boxes, the verify records and review reports in
   `.hivemind/logbook/`.
-- A planner or session role: its session memory, the ADRs and design
-  docs it wrote, the status surface, the conversation's keeper
-  corrections you still have in context.
+- A planner or session role: its session memory, the design notes
+  and decision records it wrote (wherever this project keeps
+  them), the status surface, the conversation's keeper corrections
+  you still have in context.
 
 ## What to examine
 
 Your own process, not the code (code quality was review's job):
 
 - What was slow or awkward that shouldn't have been?
-- Which decisions turned out wrong or dated badly? (Link the ADR.)
+- Which decisions turned out wrong or dated badly? (Link the
+  record.)
 - What did the keeper have to correct more than once?
 - What did the plan get wrong that the bee-plan-review gate should have
   caught?
