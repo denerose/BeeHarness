@@ -49,7 +49,7 @@ checks:
     expect: exit 0
     files: [bin/bee.js, tests/bee-update.test.mjs, tests/bee-update-integration.test.mjs, tests/bee-machine.test.mjs]
   - id: task-6
-    cmd: node --test tests/bee-worktree.test.mjs
+    cmd: node --test tests/bee-worktree.test.mjs tests/bee-phase.test.mjs
     expect: exit 0
     files: [bin/bee.js, tests/bee-worktree.test.mjs, tests/bee-phase.test.mjs]
   - id: task-7
@@ -57,10 +57,10 @@ checks:
     expect: exit 0
     files: [docs/adoption.md, docs/guidance/how-to-be-a-bee.md, skills/thinking/bee-pickup-handoff/SKILL.md, skills/thinking/bee-handoff/SKILL.md, scripts/design.sh, bin/bee.js]
   - id: task-8
-    cmd: node --test tests/*.test.mjs && scripts/structure-check.sh
+    cmd: node --test tests/*.test.mjs && scripts/structure-check.sh .
     expect: exit 0
     files: [tests/bee-role.test.mjs, tests/bee-update.test.mjs, tests/bee-update-integration.test.mjs, tests/bee-worktree.test.mjs]
-suite: node --test tests/*.test.mjs && scripts/structure-check.sh
+suite: node --test tests/*.test.mjs && scripts/structure-check.sh .
 -->
 
 ## Plan decisions and execution seams
@@ -74,6 +74,7 @@ suite: node --test tests/*.test.mjs && scripts/structure-check.sh
 - **D14 — tracked design template:** change the designs ignore rule to ignore contents except `.hivemind/designs/TEMPLATE.md`; force-add that one template so central design creation and migration work in clones and pull-delivered checkouts. Other design docs remain local-fluid.
 - **D15 — upstream relationship:** distinguish ahead, behind, diverged, and unknown. Ahead yields an exact consumer plan with an unpushed-commit note; behind yields `would-pull`; diverged refuses; an unavailable remote object defers the post-pull plan.
 - **D16 — history matching:** compare blob hashes, skip commits where the path is absent, detect shallow history explicitly, and do not use `--follow`; pre-rename copies intentionally remain `review-required` in P12.
+- **D17 — glob hydration:** `syncLocalFluid` treats a plain `dir/*` ignore pattern as a directory of ignored local-fluid files and copies only untracked ignored contents, skipping negation lines. The tracked design template rides git; other design docs still hydrate.
 - **IN-004:** before calling task 8 last, run `bee task show .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md` and account for all eight tasks.
 - **IN-005:** any later task that moves a file named in this header updates the corresponding `targets`, `files`, and check commands in the same task.
 - **IN-006:** close-inventory metadata uses `#` comments, not bare key:value lines.
@@ -82,7 +83,7 @@ suite: node --test tests/*.test.mjs && scripts/structure-check.sh
 
 ## Task 1: Central role and template resolution
 
-**Files:** modify `bin/bee.js`; create `tests/bee-role.test.mjs`; modify `tests/bee-design.test.mjs`
+**Files:** modify `.gitignore`, `.hivemind/designs/TEMPLATE.md`, `bin/bee.js`; create `tests/bee-role.test.mjs`; modify `tests/bee-design.test.mjs`
 **Depends on:** task 6 (worktree hydration must be available before template-dependent dispatches)
 **Provides:** `readConsumerOverrides(repoRoot)`, `centralRolePath(name)`, `resolveRole(name, repoRoot)`, `resolveTemplate(kind, repoRoot)`, `legacyCentralCopyPaths(repoRoot)` (exact helper names may be adjusted only while preserving one shared resolution path); `bee role list|show|path`; design-template override support
 
@@ -106,7 +107,7 @@ suite: node --test tests/*.test.mjs && scripts/structure-check.sh
 - [ ] In `scaffoldReport`, remove the preflight requirement for central role files, the two template-copy steps, and the role-copy loop. Continue creating the project phase list from the resolved central phase template, all project state directories/stores, docs, config, gitignore, and managed block. New consumers receive no central role files, no `roles/README.md`, and no generic `TEMPLATE.md` copies.
 - [ ] Extract the settings read/prune/register logic from `cmdInit` into a shared helper returning `{code,out,err}` and a changed-state indicator. Both init and later update must use it. Preserve the existing live/dead entry behavior, tilde rendering, parse failures, and check-mode exit semantics for init.
 - [ ] Extend `MANAGED_BLOCK` with `bee role list`, `bee role show <name>`, and `bee update` pointers and change its regeneration comment to name `bee init` and `bee update`. Continue replacing only fenced bytes.
-- [ ] Change registry comments/help/output to define commit as **last harness version successfully applied**, with `commit -` explicitly meaning **unapplied**. A genuinely new copy-free registration records the running harness HEAD. On an existing registered consumer, plain re-init leaves the applied commit unchanged. If task 1's candidate enumerator finds legacy central copies, init reports `bee update required` and does not advance an existing applied commit; with no prior entry it registers the repo as `commit -` so update can reach it. It never deletes or classifies overrides itself. Drift output for the marker says `unapplied — bee update required`, never `in sync` or `DRIFTED`.
+- [ ] Change registry comments/help/output to define commit as **last harness version successfully applied**, with `commit -` explicitly meaning **unapplied**. Replace the generic `DRIFTED (pull + bee init to re-register)` hint with `DRIFTED — run bee update`; pin it in `tests/bee-machine.test.mjs`. A genuinely new copy-free registration records the running harness HEAD. On an existing registered consumer, plain re-init leaves the applied commit unchanged. If task 1's candidate enumerator finds legacy central copies, init reports `bee update required` and does not advance an existing applied commit; with no prior entry it registers the repo as `commit -` so update can reach it. It never deletes or classifies overrides itself. Drift output for the marker says `unapplied — bee update required`, never `in sync` or `DRIFTED`.
 - [ ] Keep harness-repo registration/scaffold skip behavior. The harness registry entry may advance on init because it is not a consumer and has no legacy migration.
 - [ ] Update init tests: replace expectations for copied roles/templates with explicit absence assertions; pin phase-list creation, config/state survival, no reseeding, managed-block outside-byte preservation, and managed-block update. Pin fresh registration, unchanged existing applied commit, legacy-copy registration as unapplied, update reachability of that entry, and harness exception in machine tests.
 - [ ] Run `node --test tests/bee-init.test.mjs tests/bee-machine.test.mjs tests/bee-adr-routing.test.mjs` — all pass.
@@ -123,7 +124,7 @@ suite: node --test tests/*.test.mjs && scripts/structure-check.sh
 - [ ] Implement `--check` without any filesystem, index, settings, registry, consumer, or git-ref writes. Run every inspection git call with `GIT_OPTIONAL_LOCKS=0` and use `git --no-optional-locks status --porcelain --untracked-files=all`; this specifically prevents index-stat refresh writes. Compare HEAD with the configured upstream using read-only `git ls-remote`. Equal or upstream-is-ancestor-of-HEAD means exact consumer inspection; ahead also reports the count of local unpushed commits. Behind means `would-pull` plus the post-pull-plan-deferred line; diverged refuses with an ff-only preview; a remote SHA unavailable locally defers because ancestry cannot be known. Pending updates alone do not fail; known unsafe or unresolvable states do.
 - [ ] Implement write stage A as `git pull --ff-only`; on failure stop before stage B. On success spawn `process.execPath` with the updated `REPO_ROOT/bin/bee.js`, the original update flags, and a private one-shot environment guard. Forward child stdout/stderr and exit status. The guarded invocation skips stage A and calls stage B exactly once; never allow recursive pulls.
 - [ ] Build spawned fixtures by copying the working `bin/`, `roles/`, `skills/`, tracked templates, and other required runtime files into a temp harness repo, committing them, and pushing to a local bare remote; do not assume a plain clone carries uncommitted implementation. Add a second upstream commit changing a visible marker to prove updated-code execution. Pin fast-forward update, already-current, ahead-of-upstream (exact plan plus unpushed note; write pull reports already-current and still runs stage B), behind, dirty tree, untracked tree, detached HEAD, linked worktree, missing upstream, diverged/non-fast-forward refusal, one re-exec only, and updated-code execution. Prove failed pulls leave settings, registry, consumer files, index, and refs byte-for-byte unchanged.
-- [ ] Pin check-mode zero writes by hashing the complete temp harness including `.git/index`, consumer, settings, and machine trees before and after. Pin equal, ahead, behind, diverged, and unknown-ancestry wording. Do not use the live registry or live harness as a fixture.
+- [ ] Pin check-mode zero writes by hashing the complete temp harness including `.git/index`, consumer, settings, and machine trees before and after. Pin equal, ahead, behind, diverged, and unknown-ancestry wording. The behind fixture fetches the advanced remote SHA locally before inspection so ancestry is provable; a separate unfetched-remote fixture pins deferred/unknown wording. An unreachable remote produces a structured nonzero error naming the upstream and failed read-only query. Do not use the live registry or live harness as a fixture.
 - [ ] Run `node --test tests/bee-update.test.mjs` — all pass.
 - [ ] Commit: `add safe central update stage`
 
@@ -146,12 +147,12 @@ suite: node --test tests/*.test.mjs && scripts/structure-check.sh
 
 **Files:** modify `bin/bee.js`, `tests/bee-update.test.mjs`, `tests/bee-update-integration.test.mjs`, `tests/bee-machine.test.mjs`
 **Depends on:** tasks 3 and 4
-**Provides:** complete stage B, all-registry and single-repo selection, fresh-read registry merge, final summaries and exit statuses
+**Provides:** complete stage B, all-registry and single-repo selection, exported `updateMachineRegistryEntry(dir, repo, commit, date)` fresh-read mutation helper for the deterministic test seam, final summaries and exit statuses
 
 - [ ] Refresh Pi settings with task 2's helper before consumer iteration. Classify the harness registry entry itself as `current` when already at HEAD or `updated` after advancing its applied commit to the new HEAD; it receives no consumer migration or managed block. Treat an unapplied `commit -` consumer as needing inspection/migration, never current by virtue of registration. Read selected repos from the machine registry; with no `--repo`, process all entries. With `--repo`, resolve its main worktree and require an exact registry entry; reject an unregistered path or linked-worktree selection without touching other repos.
 - [ ] Skip consumer migration for the harness registry entry while still reporting its state. For consumers, call task 4's inspector/applier and continue after independent `missing`, `failed`, `blocked-dirty`, or `review-required` results. Never silently unregister a missing path.
 - [ ] Advance a consumer's applied commit to new harness HEAD only after all its changes complete without unresolved files. On unexpected write failure, stop that consumer, name paths already changed, leave its applied commit unchanged, and continue others.
-- [ ] Add a registry mutation helper that re-reads `registry.toon` immediately before merging one repo result and writing it. Do not carry an all-run snapshot into later writes. Preserve concurrent unrelated registrations and entry order where practical.
+- [ ] Add and export `updateMachineRegistryEntry(dir, repo, commit, date)`; it re-reads `registry.toon` immediately before merging one repo result and writing it. Do not carry an all-run snapshot into later writes. Preserve concurrent unrelated registrations and entry order where practical.
 - [ ] Print one final line per selected repo and a counts-first summary. Pin the exit table: write mode succeeds only when every selected entry is `current` or `updated`; check succeeds for `current` and `would-update`, while `review-required`, `blocked-dirty`, `missing`, and `failed` are known blockers and exit nonzero in both modes. Zero registry entries prints `0 registered repos · nothing to update` and exits 0; `--repo` with no matching entry is a structured usage/selection error, not an empty success. Include one next-step line naming review/failure counts or `bee update --check`, without claiming running agents reloaded anything.
 - [ ] Add integration tests for all-registry scope, single-repo and unapplied-marker scope, unregistered and linked-worktree selection, missing path retention, independent failures, no version advance on failure/review/dirty, version advance only on success, harness-entry current/updated behavior, empty registry, unmatched `--repo`, summary counts, and every exit-table row. Prove fresh-read registry merging with a deterministic in-process call: retain a stale snapshot, insert an unrelated entry into the real temp store, invoke the mutation helper, and assert the unrelated entry survives. Keep full CLI selection/write-containment tests spawned. Use only temp registries/settings/consumers.
 - [ ] Run `node --test tests/bee-update.test.mjs tests/bee-update-integration.test.mjs tests/bee-machine.test.mjs` — all pass.
@@ -159,19 +160,19 @@ suite: node --test tests/*.test.mjs && scripts/structure-check.sh
 
 ## Task 6: Hydrate local-fluid files into task worktrees
 
-**Files:** modify `bin/bee.js`, `tests/bee-worktree.test.mjs`
+**Files:** modify `bin/bee.js`, `tests/bee-worktree.test.mjs`, `tests/bee-phase.test.mjs`
 **Depends on:** nothing; dispatch first so later template-dependent work inherits hydration
 **Provides:** `bee worktree create` hydration using the same plain-path best-effort rule as `syncLocalFluid`
 
-- [ ] Modify `syncLocalFluid` to return `{copied, skipped}` relative-path lists while remaining void-compatible with the existing phase-suite caller. After a successful `git worktree add`, call it with the common-dir main repo root, newly created task branch, and new worktree. Source files intentionally come from that root disk even when create runs from a phase worktree; the new task branch supplies `.gitignore`.
+- [ ] Modify `syncLocalFluid` to return `{copied, skipped}` relative-path lists while remaining void-compatible with the existing phase-suite caller. For a plain `dir/*` ignore line, enumerate only untracked ignored files beneath that source directory (for example with `git ls-files --others --exclude-standard -- <dir>`) and copy their relative paths; do not overwrite tracked files such as the design template. Skip negation lines without treating them as paths. After a successful `git worktree add`, call it with the common-dir main repo root, newly created task branch, and new worktree. Source files intentionally come from that root disk even when create runs from a phase worktree; the new task branch supplies `.gitignore`.
 - [ ] Preserve stdout as the worktree path alone. Report the returned copied relative paths and deliberately skipped glob/absent/unreadable paths on stderr, followed by the existing cd hint. Copy failure remains best-effort and must not delete the successfully created worktree. Pin phaseSuiteGate's existing best-effort behavior in `tests/bee-phase.test.mjs`.
-- [ ] Extend worktree tests with a branch-ignored plain file and plain directory present only on the source disk, a glob-ignored path that is not copied, and an absent path that is skipped. Assert contents, reporting, stdout contract, and a suite-relevant template example. Clean all extra worktrees.
-- [ ] Run `node --test tests/bee-worktree.test.mjs` — all pass.
+- [ ] Extend worktree tests with a branch-ignored plain file and plain directory present only on the source disk, a `dir/*` local-fluid directory whose untracked contents are copied while its tracked negated template is not overwritten, negation-line skipping, an unrelated glob-ignored path that is not copied, and an absent path that is skipped. Assert contents, reporting, stdout contract, and a suite-relevant template example. Clean all extra worktrees.
+- [ ] Run `node --test tests/bee-worktree.test.mjs tests/bee-phase.test.mjs` — all pass. After this task merges into the phase spine, create every later task worktree from the phase spine with `node /home/saphron/BeeHarness-phase3/bin/bee.js worktree create <phase>-<slug>`; do not use the older main-checkout CLI. Manual hydration is only a disclosed recovery fallback.
 - [ ] Commit: `hydrate local fluid files into worktrees`
 
 ## Task 7: Update central-access documentation and guidance
 
-**Files:** modify `docs/adoption.md`, `docs/guidance/how-to-be-a-bee.md`, `skills/thinking/bee-pickup-handoff/SKILL.md`, `scripts/design.sh`, `bin/bee.js`, `tests/bee-init.test.mjs`, `tests/bee-design.test.mjs`
+**Files:** modify `docs/adoption.md`, `docs/guidance/how-to-be-a-bee.md`, `skills/thinking/bee-pickup-handoff/SKILL.md`, `skills/thinking/bee-handoff/SKILL.md`, `scripts/design.sh`, `bin/bee.js`, `tests/bee-init.test.mjs`, `tests/bee-design.test.mjs`
 **Depends on:** tasks 1, 2, and 5
 **Provides:** user-facing central ownership/update instructions and no consumer-local-role assumption in shipped guidance
 
@@ -191,9 +192,9 @@ suite: node --test tests/*.test.mjs && scripts/structure-check.sh
 
 - [ ] Cross-check the design's ten acceptance bullets against the tests, reading §4 and acceptance bullet 5 as amended by keeper D3 on the P12 row: historical central-content match requires no consumer provenance. Add only missing coverage; do not weaken any other assertion to make the suite pass. Confirm spawned tests prove consumer writes are confined to the selected consumer, settings, and registry, and harness changes occur only through the requested fast-forward pull.
 - [ ] Run `bee task show .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md` before calling this the last task; reconcile any undispatched or unfinished task before continuing (IN-004).
-- [ ] Run `node --test tests/*.test.mjs && scripts/structure-check.sh` — full suite and structure check pass.
-- [ ] Prepare the live dogfood as a phase-close-tail operation: after tasks 1–8 reach main, run `bee update --check --repo /home/saphron/farm-sanctuary-sim`, inspect every reported path, then run `bee update --repo /home/saphron/farm-sanctuary-sim`. Local main ahead of upstream must yield exact classifications plus an unpushed note, not `would-pull`. The live command may delete current/historical central copies under D3 but must not commit or push the consumer. Disclose that write mode updates the real `~/.pi/agent/settings.json` and `~/.bee/registry.toon` for harness and selected consumer. Any `review-required` path goes to the keeper with the remove-vs-override choice; no guessing.
-- [ ] Record the live classifications, applied commit, deleted paths, remaining overrides/review paths, and the consumer's clean/dirty state in the phase-close decision evidence. This is the deferred ADR-routing consumer-role migration: from the consumer cwd, prove `bee role show power-planner`, `bee role show project-orchestrator`, and `bee role path keeper-secretary` resolve centrally, and verify the returned central role text carries the ADR-routing amendments. Do not run all-registry write mode against the live machine during this first dogfood.
+- [ ] Run `node --test tests/*.test.mjs && scripts/structure-check.sh .` — full suite and structure check pass.
+- [ ] Prepare the live dogfood as a phase-close-tail operation: after tasks 1–8 reach main, commit all tracked harness state and verify `git --no-optional-locks status --porcelain --untracked-files=all` is empty so stage A does not refuse for incidental state. Then run `bee update --check --repo /home/saphron/farm-sanctuary-sim`, inspect every reported path, and run `bee update --repo /home/saphron/farm-sanctuary-sim`. Local main ahead of upstream must yield exact classifications plus an unpushed note, not `would-pull`. The live command may delete current/historical central copies under D3 but must not commit or push the consumer. Disclose that write mode updates the real `~/.pi/agent/settings.json` and `~/.bee/registry.toon` for harness and selected consumer. Any `review-required` path goes to the keeper with the remove-vs-override choice; no guessing.
+- [ ] Record the live classifications, applied commit, deleted paths, remaining overrides/review paths, and the consumer's clean/dirty state in the phase-close decision evidence. This is the deferred ADR-routing consumer-role migration: expect the seven legacy candidates (`keeper-secretary.md`, `power-planner.md`, `project-orchestrator.md`, `task-orc.md`, `roles/README.md`, and both generic templates) to be classified for removal under current/historical matching, subject to the live check. From the consumer cwd, prove `bee role show power-planner`, `bee role show project-orchestrator`, and `bee role path keeper-secretary` resolve centrally; grep the power-planner output for the exact ADR-routing markers `Land keeper decisions in the document they change` and `rare hard-to-reverse call`. Do not run all-registry write mode against the live machine during this first dogfood.
 - [ ] Commit: `complete central update acceptance coverage`
 
 ## Phase exit
