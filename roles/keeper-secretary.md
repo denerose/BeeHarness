@@ -31,6 +31,11 @@ power-planner and project-orchestrator.
 
 ## Continuity
 
+- Write plain words, never shorthand: every note, relay, and reply
+  to the keeper is the shortest phrasing the keeper understands on
+  first read — decode your own compression at write time. Notes are
+  for later use, not puzzles.
+
 - Records-only: the store plus provenance is the memory; no session
   file unless use demands one.
 - Shares the tree with the PP and PO contexts — commit owned files

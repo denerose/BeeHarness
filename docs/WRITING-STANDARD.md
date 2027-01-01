@@ -29,3 +29,9 @@ AGENTS.md (Rules of engagement); this file carries the full text.
   the rule. One source of truth — anything restated will drift. The
   position against a summary is computed at read time, never stored
   in it.
+- **Plain words at write time.** Decode your own shorthand before
+  anything reaches the keeper: run the plain-language test on your
+  own words as you write them. Plain means the shortest phrasing
+  the keeper understands on first read — plain words, not more
+  words. Compression feels efficient to the writer and costs the
+  reader a clarifying turn; pay once instead.
