@@ -74,10 +74,11 @@ the mode doesn't survive context switches on vibes alone.
   checkpoints follow (its role file carries the full shapes).
 - **Park rather than press.** Deferring a decision to the parking lot
   is better than resolving it under pressure.
-- **Surface freshness:** one status note per thread, updated in
-  place as it evolves (never one per turn); resolved lines leave at
-  the next sweep; relays and cross-role notes carry an as-of commit
-  stamp so staleness is detectable.
+- **Surface freshness:** the inbox is the cross-role channel —
+  one item per thread, state tracked by the store; status.md is a
+  derived view `bee inbox render` writes, never hand-edited.
+  Relays and cross-role notes carry an as-of commit stamp so
+  staleness is detectable.
 - **Directed messages are inbox items:** communication addressed to
   another role goes through `bee inbox add <role>` — CLI-gated,
   addressee + provenance + done-tracking. Status carries state

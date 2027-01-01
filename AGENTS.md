@@ -148,9 +148,15 @@ elsewhere.
   proposals — any role + keeper; routed-not-built live in `planned/`,
   the live queue is `inbox.toon` via `bee inbox`) · `memory/` (deferred
   decisions: the parking lot) · `sessions/` (live role memory,
-  gitignored) · `status.md` (cross-role surface; the awaiting-keeper
-  queue renders from `inbox.toon` via `bee inbox render`) ·
-  `keeper-report.md` (keeper's zoned digest, ADR-008).
+  gitignored) · `status.md` (derived view — `bee inbox render` is its
+  single writer) · `keeper-report.md` (the tracker — per-repo derived
+  render, local and untracked; ADR-008 as amended).
+- `status.md` and `keeper-report.md` are derived views, never
+  hand-edited: `bee inbox render` single-writes status (the
+  awaiting-keeper queue rendered from `inbox.toon` plus pointers);
+  `bee report` renders the tracker from the stores. Cross-role
+  messages are inbox items, never status prose; roles read the
+  queue at session start via `bee inbox list --for <role>`.
 - Repo documentation: `AGENTS.md`, `README.md`, `SOUL.md` stay at
   the root; every other standalone document lives in `docs/` —
   standards and guides go there, not the root, discoverable there.
