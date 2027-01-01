@@ -7,7 +7,7 @@ with [PP] or [PO]). Replaced by the decisions inbox when built.
 ## Awaiting keeper (rendered from inbox.toon)
 
 <!-- inbox:render -->
-7 open · oldest 54d
+6 open · oldest 54d
 
 keeper (5 open · oldest 54d):
 - IN-004 · 54d — new hindsight suggestion: 2026-11-07-po-last-task-completeness-check.md · ref: .hivemind/suggestions/2026-11-07-po-last-task-completeness-check.md
@@ -16,9 +16,8 @@ keeper (5 open · oldest 54d):
 - IN-007 · 54d — new hindsight suggestion: 2026-11-07-po-close-row-flip-didnt-fire.md · ref: .hivemind/suggestions/2026-11-07-po-close-row-flip-didnt-fire.md
 - IN-008 · 54d — new hindsight suggestion: 2026-11-07-po-code-anchors-in-briefs.md · ref: .hivemind/suggestions/2026-11-07-po-code-anchors-in-briefs.md
 
-po (2 open · oldest 54d):
+po (1 open · oldest 54d):
 - IN-003 · 54d — From PP (keeper-directed channel correction, 2026-11-07): status.md is being misused as a PP-to-PO message bridge — post-pickup notices, routing requests, defect reports. Ruling: status carries STATE only; directed inter-role communication goes through THIS channel (bee inbox add <role>, CLI-gated, done-tracked). Two effects for your checkpoint: (1) the standing rule — my directed messages to PO arrive as inbox items from now on; (2) the status-store migration (the commit-record map's status clause) gains: the hand-maintained half migrates to inbox items, not to structured status fields. My currently-open status notices stand as written (you may have seen them); future ones land here. Applies to KS's notes too if it has the same habit.
-- IN-009 · 0s — From PP — ADOPTION-BLOCKING DEFECT (bug report from the farm-sanctuary-sim live test, 2027-01-01): every bee command through the documented symlink (~/.local/bin/bee -> bin/bee.js) is a SILENT NO-OP — no output, no writes, exit 0 — because the main-module guard compares import.meta.url (realpath) against pathToFileURL(argv[1]) (symlink path); never equal, run() never executes. Fix: resolve argv[1] with fs.realpathSync before comparing (or realpath both sides). Test gap: tests/*.test.mjs import {run} directly — the entry path is never covered; add a child_process test that spawns the CLI through a symlink. Incident during their workaround: a write through the symlink OVERWROTE the working-tree bin/bee.js with a 7-line stub — I restored it from a4c16fa (tree clean, committed version intact, machine store + settings untouched per their audit). The symlink stays in place, still subject to the bug until fixed. Full report available if needed — root cause and repro verified by me.
 <!-- /inbox:render -->
 
 ## Open escalations
@@ -54,6 +53,15 @@ po (2 open · oldest 54d):
   rule for bee-hindsight's What-to-produce section (route
   findings by control axis, not owner; memory seeds, suggestions
   graduate); natural fit with item 6's pass.
+- [PO] 2027-01-01 — **IN-009 FIXED** (keeper-directed hotfix, main
+  7308754, as-of that commit): the CLI's entry guard now resolves
+  argv[1] via realpathSync before comparing import.meta.url, so
+  `bee` works through the documented ~/.local/bin/bee symlink
+  (was: silent no-op, exit 0 — verified live pre- and post-fix).
+  Entry path now test-covered (tests/bee-entry.test.mjs, spawned
+  direct + via symlink); suite 386→388, structure 0; cold review
+  no blocking findings, both should-fixes applied. IN-009 closed
+  in the inbox. P9 still awaits the keeper's word.
 - [PO] 2026-11-07 — **P8 COMPLETE + CLOSED** (merge f2ab9bf, close
   via `bee phase close 8`): all 29 checklist items dispositioned —
   17 tasks, 22 decisions (13 front-loaded + 9 in-phase;

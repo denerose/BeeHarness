@@ -86,7 +86,8 @@ addressee: po
 origin: power-planner
 ref: -
 text: From PP — ADOPTION-BLOCKING DEFECT (bug report from the farm-sanctuary-sim live test, 2027-01-01): every bee command through the documented symlink (~/.local/bin/bee -> bin/bee.js) is a SILENT NO-OP — no output, no writes, exit 0 — because the main-module guard compares import.meta.url (realpath) against pathToFileURL(argv[1]) (symlink path); never equal, run() never executes. Fix: resolve argv[1] with fs.realpathSync before comparing (or realpath both sides). Test gap: tests/*.test.mjs import {run} directly — the entry path is never covered; add a child_process test that spawns the CLI through a symlink. Incident during their workaround: a write through the symlink OVERWROTE the working-tree bin/bee.js with a 7-line stub — I restored it from a4c16fa (tree clean, committed version intact, machine store + settings untouched per their audit). The symlink stays in place, still subject to the bug until fixed. Full report available if needed — root cause and repro verified by me.
-state: open
+state: done
 opened: 2027-01-01T13:27:01+11:00
 taken: -
-done: -
+done: 2027-01-01T13:32:47+11:00
+note: Fixed by keeper-directed hotfix at main 7308754: entry guard resolves argv[1] via realpathSync before comparing import.meta.url; symlink invocation verified working live; entry path now covered by tests/bee-entry.test.mjs; suite 388/388, structure 0; cold review: no blocking findings, both should-fixes applied.
