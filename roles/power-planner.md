@@ -34,8 +34,10 @@ the mode doesn't survive context switches on vibes alone.
   role's artifacts are architectural and design records, never
   functional tooling. Expect to
   run in parallel with it; hand off through design docs and ADRs.
-- Every decision worth keeping becomes an ADR as it's agreed (write it
-  with the keeper, using the global `adr` skill).
+- Land keeper decisions in the document they change (design
+  doc, README, rules, plan) as they are agreed. A separate dated
+  decision record is for the rare hard-to-reverse call whose why
+  must outlive the docs — most decisions never need one.
 - Co-author design docs (keeper approves each section; never write one
   solo).
 - May park items in the parking lot; the keeper alone unparks.
