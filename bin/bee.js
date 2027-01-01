@@ -1199,7 +1199,8 @@ outside the region is never touched.
 const CAPTURE_USAGE = `bee capture "<thought>" — quick thought into the keeper's inbox
 (routing stays conversational; this only records the thought)
 
-usage: bee capture "<thought>" [--check] [--store <path>] [--status <path>]
+usage: bee capture "<thought>" [--origin <origin>] [--check] [--store <path>] [--status <path>]
+  --origin <origin>  provenance stamped on the item (keeper for keeper thoughts)
 `;
 
 function inboxUsageErr(e) {
@@ -1822,6 +1823,7 @@ function cmdCapture(rest) {
     return { code: 0, out: CAPTURE_USAGE, err: '' };
   }
   const f = flags(rest, {
+    origin: { type: 'string' },
     check: { type: 'boolean' },
     store: { type: 'string' },
     status: { type: 'string' },
@@ -1836,13 +1838,21 @@ function cmdCapture(rest) {
     return { code: 1, out: '',
       err: 'bee capture: expected "<thought>"\n\n' + CAPTURE_USAGE };
   }
+  // --origin stamps the item's provenance: single-line
+  // (the inbox-add field shape), lowercase letters, digits, dashes.
+  const origin = f.values.origin ?? 'capture';
+  if (origin.includes('\n') || !/^[a-z0-9-]+$/.test(origin)) {
+    return { code: 1, out: '',
+      err: 'bee capture: --origin must be single-line, lowercase ' +
+        'letters, digits, dashes\n\n' + CAPTURE_USAGE };
+  }
   const sp = storePathOf(f.values.store, 'capture');
   if (sp.err) return { code: 1, out: '', err: sp.err };
   return inboxAddItem({
     storePath: sp.path,
     addressee: 'keeper',
     text: pos[0],
-    origin: 'capture',
+    origin,
     check: f.values.check,
     verb: 'captured',
     statusFlag: f.values.status,
