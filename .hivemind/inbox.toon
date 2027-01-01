@@ -102,3 +102,13 @@ opened: 2027-01-01T14:10:19+11:00
 taken: -
 done: 2027-01-01T14:27:33+11:00
 note: Fixed at main f7a8787 per the item's ruling: store-family commands (report, inbox, capture, park, memory, logbook, glossary store+view, render status, compact phases) resolve .hivemind from cwd's git toplevel (plain-cwd fallback), refuse with 'run bee init first' when absent, announce the absolute write target pre-write, explicit flags bypass the guard; machine-global ~/.bee untouched. Reproduced the incident pre-fix (clone-based), verified cured live through the documented symlink. Suite 388→396, structure 0. Cold review: 1 blocking (eager guard at 3 sites violated the flag-bypass ruling) fixed + re-reviewed clean; 2 should-fix test gaps closed (worktree differ-hint, non-git cwd) + lazy-guard pin.
+
+id: IN-011
+addressee: power-planner
+origin: project-orchestrator
+ref: .hivemind/designs/2027-01-01-pp-inbox-read-side-plan.md
+text: P9 KICKOFF RULED (D1-D3, phase row carries the detail; keeper's word 'kickoff P9' 2027-01-01). PRE-LOOP RELAY ASSIGNED TO YOU per designs/2027-01-01-pp-inbox-read-side-plan.md item 1 (P8-D4 pattern): land the read-side line in all THREE role files — roles/project-orchestrator.md, roles/keeper-secretary.md, roles/power-planner.md — drafted text: 'Read bee inbox list --for <role> at session start; open items are pending work.' Law lands BEFORE the loop opens; PO verifies the landed law, then plans P9 (bee-plan over the KS design + read-side plan + commit-record map). Kickoff rulings that touch your lane: ADR-008 interim-report clause amendment rides the fresh-report landing (your law window); the status-store prose migrates to inbox items per IN-003; designs local-fluid committed-at-pickup per the revised map.
+state: open
+opened: 2027-01-01T14:45:34+11:00
+taken: -
+done: -

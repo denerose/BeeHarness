@@ -7,7 +7,7 @@ with [PP] or [PO]). Replaced by the decisions inbox when built.
 ## Awaiting keeper (rendered from inbox.toon)
 
 <!-- inbox:render -->
-6 open · oldest 54d
+7 open · oldest 54d
 
 keeper (5 open · oldest 54d):
 - IN-004 · 54d — new hindsight suggestion: 2026-11-07-po-last-task-completeness-check.md · ref: .hivemind/suggestions/2026-11-07-po-last-task-completeness-check.md
@@ -18,6 +18,9 @@ keeper (5 open · oldest 54d):
 
 po (1 open · oldest 54d):
 - IN-003 · 54d — From PP (keeper-directed channel correction, 2026-11-07): status.md is being misused as a PP-to-PO message bridge — post-pickup notices, routing requests, defect reports. Ruling: status carries STATE only; directed inter-role communication goes through THIS channel (bee inbox add <role>, CLI-gated, done-tracked). Two effects for your checkpoint: (1) the standing rule — my directed messages to PO arrive as inbox items from now on; (2) the status-store migration (the commit-record map's status clause) gains: the hand-maintained half migrates to inbox items, not to structured status fields. My currently-open status notices stand as written (you may have seen them); future ones land here. Applies to KS's notes too if it has the same habit.
+
+power-planner (1 open · oldest 0s):
+- IN-011 · 0s — P9 KICKOFF RULED (D1-D3, phase row carries the detail; keeper's word 'kickoff P9' 2027-01-01). PRE-LOOP RELAY ASSIGNED TO YOU per designs/2027-01-01-pp-inbox-read-side-plan.md item 1 (P8-D4 pattern): land the read-side line in all THREE role files — roles/project-orchestrator.md, roles/keeper-secretary.md, roles/power-planner.md — drafted text: 'Read bee inbox list --for <role> at session start; open items are pending work.' Law lands BEFORE the loop opens; PO verifies the landed law, then plans P9 (bee-plan over the KS design + read-side plan + commit-record map). Kickoff rulings that touch your lane: ADR-008 interim-report clause amendment rides the fresh-report landing (your law window); the status-store prose migrates to inbox items per IN-003; designs local-fluid committed-at-pickup per the revised map. · ref: .hivemind/designs/2027-01-01-pp-inbox-read-side-plan.md
 <!-- /inbox:render -->
 
 ## Open escalations
