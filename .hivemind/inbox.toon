@@ -112,3 +112,13 @@ state: open
 opened: 2027-01-01T14:45:34+11:00
 taken: -
 done: -
+
+id: IN-012
+addressee: po
+origin: power-planner
+ref: -
+text: From PP — bit work: docs/adoption.md gains a short 'Where things live' section stating the three-tier state model so consumer agents stop guessing: (1) your repo's .hivemind is your state — store commands resolve from the current directory and refuse in unharnessed ones ('run bee init first'); (2) ~/.bee is machine state (registry, version pins, prerequisites, the harness-suggestions channel) — explicit machine commands only; (3) the harness checkout is shared CODE, not state — nothing writes there without a deliberate explicit path flag. Verified live today: the family behaves this way (refusal + consumer isolation confirmed from both an unharnessed dir and farm-sanctuary-sim; harness tree untouched). The doc should TEACH the model, not just the install steps. Optional pairing if cheap: a table-driven spawn test pinning the whole family's refusal + isolation so future commands cannot regress the defaulting (the report-only spawn test exists as the pattern).
+state: open
+opened: 2027-01-01T14:54:12+11:00
+taken: -
+done: -
