@@ -4,6 +4,29 @@ BeeHarness is referenced in place — no packaging, no bootstrap script.
 A consuming repo symlinks the `bee` CLI, registers the skills path,
 and runs `bee init`.
 
+## Where things live
+
+Three tiers, and only three:
+
+1. **Your repo's `.hivemind/` is your state.** The store commands
+   (`report`, `inbox`, `capture`, `park`, `memory`, `logbook`,
+   `glossary`) resolve it from the directory you run them in: run
+   them from your repo, they read and write your repo. From a
+   directory with no `.hivemind/`, they refuse with `run bee init
+   first` — never a silent fallback to somewhere else. Explicit
+   path flags (`--store`, `--status`, `--report`, …) point
+   elsewhere deliberately and bypass that refusal.
+2. **`~/.bee/` is machine state**: the repo registry, version pins,
+   prerequisites, and the harness-suggestions channel. Only the
+   machine-side commands touch it — `bee init` registering,
+   `bee suggest --harness` filing; nothing else writes there.
+3. **The harness checkout is shared code, not state.** A command
+   run from your repo never writes the harness checkout — its own
+   `.hivemind/` is the harness project's state, not yours.
+
+Inside a git worktree, stores resolve from the worktree's root —
+work there rides that branch.
+
 ## Prerequisites
 
 - Node 20+ and git on PATH (the repo's declared floor —
