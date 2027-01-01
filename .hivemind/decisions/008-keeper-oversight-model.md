@@ -76,3 +76,14 @@ Interim: maintained by hand; the `bee` CLI automates it later
 - **Decisions inbox now (build it)** — deferred: same destination, but
   the report is the cheap interim that shapes the inbox's output
   format by dogfooding (parked with the CLI build, PL-002 lane).
+
+## Amendment (2027-01-01, P9)
+
+> Amendment (2027-01-01, P9): the interim keeper-report clause is
+> superseded — the keeper-facing report is a per-repo derived
+> render (the KS tracker), regenerated from the stores, local and
+> untracked; no hand-maintained zones; keeper-owned content lives
+> as inbox items with origin=keeper (pinned, never aged, resolved
+> only by the keeper in conversation). The oversight model itself
+> is unchanged: authority-not-attention, digests over files,
+> silence-accepts, explicit-yes list, sampling over read-all.

@@ -68,6 +68,15 @@ checks:
     expect: exit 0
     files: [bin/bee.js, tests/bee-phase-close-commit.test.mjs]
 suite: node --test tests/*.test.mjs
+task-1: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task1-verify-r1.md
+task-2: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task2-verify-r1.md
+task-3: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task3-verify-r1.md
+task-4: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task4-verify-r1.md
+task-6: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task6-verify-r1.md
+task-5: done 2027-01-01T16:25:52+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task5-verify-r1.md
+task-7: done 2027-01-01T16:33:20+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task7-verify-r2.md
+task-8: done 2027-01-01T16:54:15+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task8-verify-r1.md
+task-9: done 2027-01-01T16:54:15+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task9-verify-r2.md
 -->
 
 ## Task 1: keeper-origin class — pinned in every inbox view
@@ -157,10 +166,10 @@ test('agent-origin items keep the plain done output', () => {
 });
 ```
 
-- [ ] Step: implement the ordering + done-line in `bin/bee.js` (inboxList group split; render group split; done origin line).
-- [ ] Step: run `node --test tests/bee-inbox-keeper-class.test.mjs` — all pass.
-- [ ] Step: run `node --test tests/bee-render.test.mjs tests/bee-inbox.test.mjs` — no regressions (region/list shape changes are covered by the new assertions; update stale expectations in those files ONLY where the split headers changed the shape, minimum-change edits).
-- [ ] Commit: `pin keeper-origin items in inbox views`
+- [x] Step: implement the ordering + done-line in `bin/bee.js` (inboxList group split; render group split; done origin line).
+- [x] Step: run `node --test tests/bee-inbox-keeper-class.test.mjs` — all pass.
+- [x] Step: run `node --test tests/bee-render.test.mjs tests/bee-inbox.test.mjs` — no regressions (region/list shape changes are covered by the new assertions; update stale expectations in those files ONLY where the split headers changed the shape, minimum-change edits).
+- [x] Commit: `pin keeper-origin items in inbox views`
 
 ## Task 2: capture gains --origin
 
@@ -213,9 +222,9 @@ test('capture rejects multi-line origin', () => {
 });
 ```
 
-- [ ] Step: implement the flag + validation + usage line.
-- [ ] Step: run `node --test tests/bee-capture-origin.test.mjs` — all pass.
-- [ ] Commit: `add --origin to bee capture`
+- [x] Step: implement the flag + validation + usage line.
+- [x] Step: run `node --test tests/bee-capture-origin.test.mjs` — all pass.
+- [x] Commit: `add --origin to bee capture`
 
 ## Task 3: keeper-inbox review line in the phase-start checkpoint
 
@@ -232,9 +241,9 @@ Insert one bullet into the phase-start checkpoint's bullet list, immediately aft
   the queue across a phase boundary.
 ```
 
-- [ ] Step: make the edit above — mid-line, inside the first standing-checkpoint bullet: insert after the sentence ending "…each with alternatives and a recommendation, ruled up front." and before "Includes a named", keeping the bullet's continuation-line indentation.
-- [ ] Step: run `grep -q "keeper-inbox review" roles/project-orchestrator.md` — exit 0.
-- [ ] Commit: `add keeper-inbox review to phase-start checkpoint`
+- [x] Step: make the edit above — mid-line, inside the first standing-checkpoint bullet: insert after the sentence ending "…each with alternatives and a recommendation, ruled up front." and before "Includes a named", keeping the bullet's continuation-line indentation.
+- [x] Step: run `grep -q "keeper-inbox review" roles/project-orchestrator.md` — exit 0.
+- [x] Commit: `add keeper-inbox review to phase-start checkpoint`
 
 ## Task 4: bee report becomes the tracker (fresh report, ADR-008 amendment)
 
@@ -355,6 +364,12 @@ test('--check prints without writing; removed flags error', () => {
 - [ ] Step: run `node --test tests/bee-report-tracker.test.mjs tests/bee-render.test.mjs` — all pass.
 - [ ] Commit: `replace zoned report with the store-derived tracker`
 
+Task notes (review r1, recorded): Done-since reads TASK-TIER logbook
+entries only (LOGBOOK_TASK_RE — the same scope as the `bee logbook`
+index); phase-review/plan-review/decisions entries are out of scope.
+Also recorded: the 20-entry cap applies with OR without a walk stamp
+(list-safety; the `… and N more` marker always shows what was cut).
+
 ## Task 5: bee report review — the walk
 
 **Files:** modify `bin/bee.js` (new `report review` subcommand + config read/write); create `tests/bee-report-review.test.mjs`
@@ -451,9 +466,9 @@ test('candidate detection: resolved park + done phase', () => {
 });
 ```
 
-- [ ] Step: implement `report review` + the config stamp field (read-modify-write; announce).
-- [ ] Step: run `node --test tests/bee-report-review.test.mjs` — all pass.
-- [ ] Commit: `add bee report review walk with stamp and stale flags`
+- [x] Step: implement `report review` + the config stamp field (read-modify-write; announce).
+- [x] Step: run `node --test tests/bee-report-review.test.mjs` — all pass.
+- [x] Commit: `add bee report review walk with stamp and stale flags`
 
 ## Task 6: status becomes a derived view — single writer, law follows
 
@@ -570,11 +585,11 @@ test('--check prints, writes nothing', () => {
 });
 ```
 
-- [ ] Step: implement the full-file regen (single writer).
-- [ ] Step: land the four law edits (verbatim above; the AGENTS.md bullet replaces the old status-surface bullet wholesale).
-- [ ] Step: update `tests/bee-render.test.mjs` render-region tests to the regen shape (the region tests that asserted merge-with-prose behavior flip to replacement assertions — same intent, new contract).
-- [ ] Step: run `node --test tests/bee-status-view.test.mjs tests/bee-render.test.mjs` — all pass.
-- [ ] Commit: `status becomes derived view with single writer`
+- [x] Step: implement the full-file regen (single writer).
+- [x] Step: land the four law edits (verbatim above; the AGENTS.md bullet replaces the old status-surface bullet wholesale).
+- [x] Step: update `tests/bee-render.test.mjs` render-region tests to the regen shape (the region tests that asserted merge-with-prose behavior flip to replacement assertions — same intent, new contract).
+- [x] Step: run `node --test tests/bee-status-view.test.mjs tests/bee-render.test.mjs` — all pass.
+- [x] Commit: `status becomes derived view with single writer`
 
 ## Task 7: commit-record sweep — untrack the derived and the fluid (IN-005 rides)
 
@@ -601,12 +616,12 @@ Behavior spec:
 .pi/handoff-*.md
 ```
 
-- [ ] Step: file the live-message inbox items (migration), record dispositions.
-- [ ] Step: write the `.gitignore` above; `git rm --cached` each now-ignored tracked path.
-- [ ] Step: sync `scripts/structure.map` (spec above); run `bash scripts/structure-check.sh .` — 0 findings.
-- [ ] Step: run `git check-ignore .hivemind/keeper-report.md .hivemind/status.md .hivemind/memory/memory.toon .hivemind/report-walk.toon` — all ignored.
-- [ ] Step: run the full suite — no test depends on those paths being tracked (grep tests for `keeper-report`/`status.md` tracked-assumptions first; minimums: ≥ 0 hits outside the cwd-store tests' tmp fixtures).
-- [ ] Commit: `untrack derived views and fluid stores per commit-record map`
+- [x] Step: file the live-message inbox items (migration), record dispositions.
+- [x] Step: write the `.gitignore` above; `git rm --cached` each now-ignored tracked path.
+- [x] Step: sync `scripts/structure.map` (spec above); run `bash scripts/structure-check.sh .` — 0 findings.
+- [x] Step: run `git check-ignore .hivemind/keeper-report.md .hivemind/status.md .hivemind/memory/memory.toon .hivemind/report-walk.toon` — all ignored.
+- [x] Step: run the full suite — no test depends on those paths being tracked (grep tests for `keeper-report`/`status.md` tracked-assumptions first; minimums: ≥ 0 hits outside the cwd-store tests' tmp fixtures).
+- [x] Commit: `untrack derived views and fluid stores per commit-record map`
 
 ## Task 8: design pick-up gains the snapshot commit
 
@@ -711,10 +726,10 @@ test('pick-up of a clean committed live doc pins the prior commit', () => {
 });
 ```
 
-- [ ] Step: implement the snapshot commit in `design.sh`'s pick-up (empty-commit guard).
-- [ ] Step: run `node --test tests/bee-design-pickup-snapshot.test.mjs` — all pass.
-- [ ] Step: run `node --test tests/bee-design.test.mjs` — existing design tests still pass (adjust only fixtures that assumed pick-up never commits).
-- [ ] Commit: `design pick-up snapshots and commits the doc`
+- [x] Step: implement the snapshot commit in `design.sh`'s pick-up (empty-commit guard).
+- [x] Step: run `node --test tests/bee-design-pickup-snapshot.test.mjs` — all pass.
+- [x] Step: run `node --test tests/bee-design.test.mjs` — existing design tests still pass (adjust only fixtures that assumed pick-up never commits).
+- [x] Commit: `design pick-up snapshots and commits the doc`
 
 ## Task 9: phase close commits its mechanical tail (IN-007 fix)
 
@@ -832,9 +847,9 @@ test('re-run close after completion is a clean no-op', () => {
 });
 ```
 
-- [ ] Step: implement the tail commit (staged-guard, pre-push ordering).
-- [ ] Step: run `node --test tests/bee-phase-close-commit.test.mjs tests/bee-phase.test.mjs` — all pass.
-- [ ] Commit: `phase close commits row flip and stamps before push`
+- [x] Step: implement the tail commit (staged-guard, pre-push ordering).
+- [x] Step: run `node --test tests/bee-phase-close-commit.test.mjs tests/bee-phase.test.mjs` — all pass.
+- [x] Commit: `phase close commits row flip and stamps before push`
 
 ## Phase exit
 

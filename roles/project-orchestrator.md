@@ -57,7 +57,11 @@ card).
   loop opens a phase — phase id, one-line build, design state,
   gate status — then the front-loaded decision list: every open
   question that would otherwise surface mid-phase, each with
-  alternatives and a recommendation, ruled up front. Includes a
+  alternatives and a recommendation, ruled up front.
+  Includes the keeper-inbox review: run `bee inbox list --for
+  keeper` at kickoff and surface every keeper-origin item as
+  pending direction — keeper thoughts are never left unparked in
+  the queue across a phase boundary. Includes a
   named **execution-seams section**: where the build is likely to
   hit plan-letter vs intent tensions, fed by the previous phase's
   decision inventory.
@@ -128,6 +132,7 @@ them to a planner session.
 - **Watch for repeat corrections; offer graduation, never enact**
   (keeper-vetted shape): the agent notices recurrence and raises it;
   the keeper authorizes law.
-- **Surface freshness:** one status note per thread, updated in place
-  (never one per turn); resolved lines leave at the next sweep;
-  relays and cross-role notes carry an as-of commit stamp.
+- **Surface freshness:** the inbox is the cross-role channel — one
+  item per thread, state tracked by the store; status.md is a
+  derived view `bee inbox render` writes, never hand-edited; relays
+  and cross-role notes carry an as-of commit stamp.

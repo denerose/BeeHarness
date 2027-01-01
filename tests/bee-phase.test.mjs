@@ -552,10 +552,12 @@ test('close flips the phase row with the close note; re-close is a no-op', () =>
   assert.match(r.out, /  designs: none linked in the P4 row/);
   r = run(['phase', 'close', '4', '--root', fx.dir]);
   assert.equal(r.code, 0, r.out + r.err);
-  const mergeSha = fx.git('rev-parse --short main').trim();
+  // the tail commit landed after the merge — the merge is main~1
+  const mergeSha = fx.git('rev-parse --short main~1').trim();
   assert.match(r.out,
     /  phase row: P4 in-progress → done \(\.hivemind\/phases\/phases\.md\)/);
-  assert.match(r.out, /next: commit the phase-row flip\n$/);
+  assert.match(r.out, /  tail: committed 'P4 row: done, designs stamped at close'\n/);
+  assert.match(r.out, /next: bee phase list shows what remains\n$/);
   const board = path.join(fx.dir, '.hivemind', 'phases', 'phases.md');
   assert.match(fs.readFileSync(board, 'utf8'), new RegExp(
     '^\\| P4 \\| fixture phase \\| done \\| — \\| — \\| — \\| ' +
@@ -585,7 +587,8 @@ test('close stamps unstamped design docs; pre-stamped untouched', () => {
   runInventory(fx, 2);
   const r = run(['phase', 'close', '4', '--root', fx.dir]);
   assert.equal(r.code, 0, r.out + r.err);
-  const mergeSha = fx.git('rev-parse --short main').trim();
+  // the tail commit landed after the merge — the merge is main~1
+  const mergeSha = fx.git('rev-parse --short main~1').trim();
   // row: flipped + only the unstamped entry annotated
   const board = fs.readFileSync(
     path.join(fx.dir, '.hivemind', 'phases', 'phases.md'), 'utf8');
@@ -604,7 +607,13 @@ test('close stamps unstamped design docs; pre-stamped untouched', () => {
   assert.match(r.out,
     new RegExp(`designs: \\.hivemind/designs/design-b\\.md — stamped ` +
       `\\(implemented @ ${mergeSha}\\)`));
-  assert.match(r.out, /next: commit the phase-row flip\n$/);
+  // the tail commit carries the row flip AND the tracked stamp write
+  assert.equal(fx.git('log --format=%s -1').trim(),
+    'P4 row: done, designs stamped at close');
+  const tailFiles = fx.git('diff --name-only HEAD~1 HEAD');
+  assert.match(tailFiles, /phases\/phases\.md/);
+  assert.match(tailFiles, /designs\/design-b\.md/);
+  assert.match(r.out, /next: bee phase list shows what remains\n$/);
 });
 
 test('design-stamp refusal is informational — close still succeeds', () => {
@@ -622,7 +631,7 @@ test('design-stamp refusal is informational — close still succeeds', () => {
     path.join(fx.dir, '.hivemind', 'phases', 'phases.md'), 'utf8');
   assert.match(board, /\| P4 \| fixture phase \| done \|/);
   assert.ok(!board.includes('(implemented @'));
-  assert.match(r.out, /next: commit the phase-row flip\n$/);
+  assert.match(r.out, /next: bee phase list shows what remains\n$/);
 });
 
 test('close ignores TEMPLATE.md when finding the phase row', () => {

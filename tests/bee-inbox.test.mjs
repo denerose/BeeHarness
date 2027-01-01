@@ -448,7 +448,7 @@ test('add refreshes the status render region in the same invocation (item 24c)',
   // the region matches a fresh render: new item present, ages live
   assert.match(after, /2 open · oldest 5d/);
   assert.match(after, /- IN-002 · \d+[smhd] — fresh ask/);
-  assert.ok(after.startsWith('# Status\n')); // outside region intact
+  assert.match(after, /^# Status — .+ · derived view \(/m); // derived shape
 });
 
 test('done refreshes the status render region in the same invocation (item 24c)', () => {
@@ -465,7 +465,7 @@ test('done refreshes the status render region in the same invocation (item 24c)'
   // the view recomputed: the item is gone, not frozen in the region
   assert.match(after, /0 open/);
   assert.ok(!after.includes('aged ask'));
-  assert.ok(after.startsWith('# Status\n')); // outside region intact
+  assert.match(after, /^# Status — .+ · derived view \(/m); // derived shape
 });
 
 // The same refresh seam covers capture and the park mutations

@@ -3,7 +3,8 @@
 // `bee capture`, `bee suggest`, `bee park`, `bee memory`, `bee design`,
 // `bee verify`, `bee logbook`, `bee glossary`, `bee task`, `bee guidance`,
 // `bee phase`, `bee worktree`.
-// Specs: ADR-008 (keeper report zones/protocol), ADR-005 amendment
+// Specs: ADR-008 + its P9 amendment (keeper oversight; the
+// report is the derived tracker), ADR-005 amendment
 // (plugin registration), ADR-014 + docs/AXI.md (agent-first CLI),
 // ADR-016 (design state machine — delegated to scripts/design.sh).
 // Node >=20, stdlib only.
@@ -63,10 +64,20 @@ function announceWrite(target) {
   if (CLI_MODE) process.stdout.write(`bee: writing ${target}\n`);
 }
 
+// P9 task 5 — report review emits its digest as it goes: the
+// walk stamp's write (announced) must FOLLOW the emitted digest,
+// and the regen reminder must print after the stamp — ordering a
+// returned `out` blob cannot express. In-process imports stay
+// silent, matching announceWrite's gate.
+function emitNow(text) {
+  if (CLI_MODE) process.stdout.write(text);
+}
+
 const USAGE = `bee ${VERSION} — BeeHarness CLI
 
 usage:
-  bee report [--check] [--status <path>] [--report <path>] [--store <path>]
+  bee report [--check] [--report <path>]
+             | review [--stale [<days>]] [--stale-days <n>]
   bee init   [--check] [--settings <path>] [--machine <dir>] [--repo <dir>]
   bee inbox  [list [--for <addressee>] [--full]]
              | add <addressee> <text> [--origin <role>] [--ref <path>]
@@ -819,71 +830,16 @@ function cmdInit(rest) {
   };
 }
 
-const ZONE_TITLES = [
-  "Keeper's list",
-  'Needs the keeper',
-  'Changed since last report',
-  'Worth a sample',
-];
-
-const FRESH_HEADER_PREFIX = `# Keeper report
-
-**Generated:** {STAMP} by bee report (fresh) · **Source:** \`{SOURCE}\`
-
-**Zones and rules — read before regenerating this file:** *Keeper's
-list* is the keeper's own — roles add items on the keeper's word,
-mark done only on the keeper's resolution (in conversation counts),
-and NEVER drop or overwrite it in a regen. *Needs the keeper*,
-*Changed since last report*, and *Worth a sample* are
-agent-maintained: regenerate freely from status.md, MERGING items
-from both roles (never silently dropping the other role's asks).
-Headings carry no pronouns. Paths absolute (Paseo). The keeper may
-edit any zone directly. (ADR-008 + ADR-007 amendment 1.)
-`;
-
-function freshHeader(source) {
-  return FRESH_HEADER_PREFIX.replace('{SOURCE}', source);
-}
+// ---- report (P9 task 4 — the keeper tracker, derived from
+// the stores: inbox, phases, logbook, park. ADR-008 amendment.
+// The zoned report is gone; the file is a local render,
+// regenerated whole on every run) ----
 
 function stamp() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' +
     p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-}
-
-function splitZones(text) {
-  const lines = text.split('\n');
-  const at = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].startsWith('## ')) {
-      const t = lines[i].slice(3).trim();
-      if (ZONE_TITLES.includes(t)) at.push({ title: t, line: i });
-    }
-  }
-  if (at.length !== ZONE_TITLES.length ||
-      !ZONE_TITLES.every((t, i) => at[i].title === t)) {
-    return null; // unparseable by contract
-  }
-  const header = lines.slice(0, at[0].line).join('\n');
-  const zones = {};
-  for (let i = 0; i < at.length; i++) {
-    const end = i + 1 < at.length ? at[i + 1].line : lines.length;
-    zones[at[i].title] = lines
-      .slice(at[i].line + 1, end)
-      .join('\n')
-      .replace(/^\n+/, '')
-      .replace(/\n+$/, '');
-  }
-  return { header, zones };
-}
-
-function renderZones(zones) {
-  let out = '';
-  for (const t of ZONE_TITLES) {
-    out += `## ${t}\n\n${zones[t] || '(none)'}\n\n`;
-  }
-  return out.replace(/\n+$/, '') + '\n';
 }
 
 function queueBullets(statusText) {
@@ -928,115 +884,48 @@ function queueBullets(statusText) {
     .filter((b) => !/\bRESOLVED\b/.test(b)); // history, not an ask
 }
 
-// Open items addressed to the keeper — the report's derived asks
-// once the store is live (fallback: queueBullets above).
-function inboxKeeperAsks(items, repoRoot) {
-  return items
-    .filter((it) => it.addressee === 'keeper' && it.state !== 'done')
-    .sort((a, b) => (Date.parse(a.opened) || 0) - (Date.parse(b.opened) || 0))
-    .map((it) => {
-      const m = /^(\d{4}-\d{2}-\d{2})/.exec(it.opened || '');
-      const tail = [it.id];
-      if (it.ref && it.ref !== '-') {
-        tail.push(path.resolve(repoRoot, it.ref)); // always absolute
-      }
-      const line = `[${it.origin}] ${m ? m[1] : '?'} — ${it.text} ` +
-        `(${tail.join(' · ')})`;
-      return absolutize(line, repoRoot);
-    });
-}
+const REPORT_USAGE = `bee report — the keeper tracker, derived from the stores
 
-function absolutize(text, repoRoot) {
-  const resolve1 = (tok) => {
-    if (tok.startsWith('/') || tok.startsWith('~')) return null;
-    const abs = path.resolve(repoRoot, tok);
-    return fs.existsSync(abs) ? abs : null;
-  };
-  return text
-    .replace(/`([^`]+)`/g, (m, tok) => {
-      const abs = resolve1(tok);
-      return abs !== null ? '`' + abs + '`' : m; // keep backticks
-    })
-    .replace(/(^|[\s(])(\.{0,2}\/?\.hivemind\/[^\s`)\]]*)/g,
-      (m, pre, tok) => {
-        const abs = resolve1(tok);
-        return abs !== null ? pre + abs : m;
-      });
-}
+usage: bee report [--check] [--report <path>]
+       bee report review [--stale [<days>]] [--stale-days <n>]
 
-function normItem(s) {
-  return s.replace(/^\d+\.\s*/, '')
-    .replace(/^\[[^\]]*\]\s*/, '') // leading [role] tag
-    .replace(/^\d{4}-\d{2}-\d{2}\s*[—-]?\s*/, '') // leading date
-    // render-view wrapper: a leading `IN-003 · 5d — ` id·age prefix
-    // (the view's own bullet shape — review r1 P3; without this the
-    // tail strips below never see the core text)
-    .replace(/^IN-\d{3}\s+·\s+\S+\s+—\s+/, '')
-    // tail wrappers ride the same ask: a trailing (id · ref) group
-    // or a ` · ref: …` pointer — compare on the core text (P8 item
-    // 24a). No broad `— …` tail strip: it ate core text from the
-    // first mid-text dash and falsely deduped distinct asks sharing
-    // a pre-dash prefix (review r1 P2 — none of the pins needed it)
-    .replace(/\s*\([^)]*\)$/, '')
-    .replace(/\s+·\s+ref:\s*\S.*$/i, '')
-    .replace(/[*_`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[.:;]+$/, '')
-    .toLowerCase();
-}
+  Renders the tracker from the stores (inbox, phases, logbook,
+  park) and writes it to <root>/.hivemind/keeper-report.md,
+  printing the same text to stdout. --status and --store were
+  removed with the zones (P9 task 4): the tracker derives
+  everything itself — no source overrides.
 
-function sameAsk(a, b) {
-  const x = normItem(a), y = normItem(b);
-  return x === y || x.includes(y) || y.includes(x);
-}
+  In flight          the phase list's in-progress row + that
+                     phase's plan task states (bee task show
+                     parsing); no plan linked → said so
+  Done since         logbook entries newer than the last walk
+                     stamp (.hivemind/report-walk.toon, written by
+                     'bee report review'; absent stamp = all
+                     entries, capped at the 20 newest)
+  Needs the keeper  inbox items addressed keeper, keeper-origin
+                     pinned first, ages shown
+  Next               the first planned phase row + open parked
+                     items naming a phase (P<n> / phase <n>)
 
-function zoneItems(zoneText) {
-  const items = [];
-  let cur = null;
-  for (const raw of zoneText.split('\n')) {
-    const line = raw.trim();
-    if (line === '' || line === '(none)') {
-      if (cur !== null) { items.push(cur); cur = null; }
-    } else if (line.startsWith('(') && cur === null) {
-      // zone note (e.g. placeholder) — not an ask
-    } else if (/^\d+\.\s/.test(line) || /^- /.test(line)) {
-      if (cur !== null) items.push(cur);
-      cur = line.replace(/^\d+\.\s*/, '').replace(/^- /, '');
-    } else if (cur !== null) {
-      cur += ' ' + line; // wrapped continuation line
-    }
-  }
-  if (cur !== null) items.push(cur);
-  return items;
-}
-
-function mergeNeeds(derived, oldZone) {
-  const kept = [];
-  for (const old of zoneItems(oldZone)) {
-    if (!derived.some((d) => sameAsk(d, old))) kept.push(old);
-  }
-  const all = [...derived, ...kept];
-  return all.length === 0
-    ? '(none)'
-    : all.map((t, i) => `${i + 1}. ${t}`).join('\n');
-}
-
-const REPORT_USAGE = `bee report — regenerate the keeper report (ADR-008 zones)
-
-usage: bee report [--check] [--status <path>] [--report <path>]
-                  [--store <path>]
-
-  Merges open keeper asks (from the inbox store; status bullets
-  only when the store is absent) into the keeper report,
-  preserving the keeper's own zone verbatim and merging the
-  agent zones. --check prints the report it would write.
+  review walks the keeper section: every inbox item addressed
+  keeper (keeper-origin pinned first) as IN-<id> · <age> · <text>
+  with indented cross-references under each — parking ids with
+  their state, commit refs — plus resolution candidates where
+  evidence exists (a referenced PL-* is resolved in the park
+  store, or a named P<n>/phase row is done). Items older than
+  the stale threshold gain ' · STALE (<n>d)' — flags only,
+  nothing dropped; the threshold defaults to 30 days, --stale
+  [<days>] / --stale-days <n> calibrate it. After the digest the
+  walk stamp is written (.hivemind/report-walk.toon) so Done
+  since counts from this walk. Resolutions are never performed
+  here — they run through the store commands, on the keeper's
+  word.
 
 flags:
-  --check         never write; print the merged report
-  --status <path> status file (default .hivemind/status.md)
-  --report <path> report file (default .hivemind/keeper-report.md)
-  --store <path>  inbox store (default .hivemind/inbox.toon)
+  --check           never write; print the tracker
+  --report <path>   report file (default .hivemind/keeper-report.md)
+  --stale [<days>]  review: stale threshold in days (default 30)
+  --stale-days <n>  review: the stale threshold, named form
 `;
 
 function reportUsageErr(e) {
@@ -1045,112 +934,415 @@ function reportUsageErr(e) {
   return { code: 1, out: '', err: msg + '\n\n' + REPORT_USAGE };
 }
 
+// P9 task 4 — the tracker's section builders. Everything
+// derives from stores under the repo root; a broken store fails
+// loud (exit 1 naming it), a missing one reads as empty.
+
+// Phase rows across the phase lists (byte-sorted files,
+// TEMPLATE.md never a board — the scan rule phaseRowFind
+// applies), file-then-line order. Rows follow the 7-column
+// template (>=9 cells after the split); anything else is not a
+// row. A missing or unreadable phases dir reads as no rows.
+function phaseRowsCollect(root) {
+  const dir = path.join(root, '.hivemind', 'phases');
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch (e) {
+    return []; // no board — phase-derived sections render none
+  }
+  const rows = [];
+  for (const name of names.filter((x) => x !== 'TEMPLATE.md').sort()) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(dir, name), 'utf8');
+    } catch (e) { continue; } // unreadable — not a board candidate
+    for (const line of text.split('\n')) {
+      if (!/^\| P\d+ \|/.test(line)) continue;
+      const cells = line.split('|').map((c) => c.trim());
+      if (cells.length < 9) continue;
+      rows.push({
+        id: cells[1],
+        desc: cells[2],
+        status: cells[3],
+        plans: [...cells[5].matchAll(/\.hivemind\/plans\/[^\s`|]+/g)]
+          .map((m) => m[0]),
+      });
+    }
+  }
+  return rows;
+}
+
+// A plan's task states — the same ledger/checkbox parsing
+// `bee task show` runs. Returns { lines } or { err }; a broken
+// plan degrades to note lines under the phase row, never a
+// failed render.
+function planTaskLines(planPath) {
+  const r = readPlanFor('report', planPath);
+  if (r.err) return { err: r.err };
+  const ledger = parseTaskLedger(r.lines, r.range, r.planPath);
+  if (ledger.err) return { err: ledger.err };
+  if (r.header.checks.length === 0) {
+    return { err: `bee report: ${r.planPath} declares no checks: ` +
+      'block — no task states to show\n' };
+  }
+  const lines = [];
+  for (const ch of r.header.checks) {
+    const section = taskSectionRange(r.lines, ch.n);
+    const stats = section
+      ? taskCheckboxStats(r.lines, section) : { total: 0, checked: 0 };
+    const entries = ledger.byTask.get(ch.n) ?? [];
+    const state = taskCurrentState(entries, stats);
+    const rawTitle = section
+      ? (/^## Task \d+: ?(.*)$/.exec(r.lines[section.start])?.[1] ?? '')
+        .trim()
+      : 'no task section in body';
+    lines.push(`${ch.id} · ${state} · ${stats.checked}/${stats.total}` +
+      ` steps · ${truncText(rawTitle, 48)}`);
+  }
+  return { lines };
+}
+
+// ## In flight — the in-progress row plus its plan's task
+// states (indented under the row; `no plan linked` without
+// one).
+function trackerInFlight(root) {
+  const row = phaseRowsCollect(root)
+    .find((r) => r.status === 'in-progress');
+  if (!row) return 'none';
+  const lines = [`${row.id} · ${row.desc}`];
+  const pushPlan = (planRel, indent) => {
+    const t = planTaskLines(path.resolve(root, planRel));
+    if (t.err) {
+      lines.push(...t.err.replace(/\n+$/, '').split('\n')
+        .map((l) => indent + l));
+    } else {
+      lines.push(...t.lines.map((l) => indent + l));
+    }
+  };
+  if (row.plans.length === 0) {
+    lines.push('  no plan linked');
+  } else if (row.plans.length === 1) {
+    pushPlan(row.plans[0], '  ');
+  } else {
+    for (const p of row.plans) {
+      lines.push('  ' + p);
+      pushPlan(p, '    ');
+    }
+  }
+  return lines.join('\n');
+}
+
+// ## Done since — task-tier logbook entries (the index's scope)
+// newer than the last walk stamp. The stamp is `bee report
+// review`'s write (P9 task 5) — read-only here; an absent or
+// undatable stamp counts every entry. Capped at the 20 newest,
+// `… and N more` beyond.
+function trackerDoneSince(root) {
+  const wr = readToonStore(
+    path.join(root, '.hivemind', 'report-walk.toon'), 'bee report');
+  if (wr.err) return { err: wr.err };
+  let stampMs = null;
+  const walk = wr.items[0] && wr.items[0].walk;
+  if (walk !== undefined) {
+    const t = Date.parse(walk);
+    if (!Number.isNaN(t)) stampMs = t;
+  }
+  const dir = path.join(root, '.hivemind', 'logbook');
+  let names;
+  try {
+    names = fs.readdirSync(dir).sort();
+  } catch (e) {
+    return { text: 'none' }; // no logbook — nothing done yet
+  }
+  const entries = [];
+  for (const name of names) {
+    if (!LOGBOOK_TASK_RE.test(name)) continue;
+    let fields = {};
+    try {
+      const b = entryBlockOf(
+        fs.readFileSync(path.join(dir, name), 'utf8'));
+      if (b) fields = b.fields;
+    } catch (e) { /* unreadable — every field renders '-' */ }
+    const t = Date.parse(fields.date ?? '');
+    entries.push({ name, role: fields.role ?? '-',
+      date: fields.date ?? '-', verdict: fields.verdict ?? '-',
+      t: Number.isNaN(t) ? null : t });
+  }
+  const hits = stampMs === null ? entries
+    : entries.filter((e) => e.t !== null && e.t > stampMs);
+  hits.sort((a, b) => {
+    const ka = a.t ?? -Infinity, kb = b.t ?? -Infinity;
+    if (ka !== kb) return kb - ka; // newest first, undated last
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  });
+  if (hits.length === 0) return { text: 'none' };
+  const CAP = 20;
+  const lines = hits.slice(0, CAP)
+    .map((e) => `${e.name} · ${e.role} · ${e.date} · ${e.verdict}`);
+  if (hits.length > CAP) lines.push(`… and ${hits.length - CAP} more`);
+  return { text: lines.join('\n') };
+}
+
+// ## Needs the keeper — open items addressed keeper, in the
+// rendered region view's line shape verbatim (ages, origin
+// pinning, refs) so the tracker and the status region always
+// agree.
+function trackerNeedsKeeper(inboxPath) {
+  const r = readInbox(inboxPath);
+  if (r.err) return { err: r.err };
+  const open = r.items.filter(
+    (it) => it.addressee === 'keeper' && it.state !== 'done');
+  if (open.length === 0) return { text: 'none' };
+  return { text: inboxRenderView(open) };
+}
+
+// ## Next — the first planned row plus open parked items whose
+// item or context names a phase (P<n> / phase <n>).
+function trackerNext(root) {
+  const lines = [];
+  const planned = phaseRowsCollect(root)
+    .find((r) => r.status === 'planned');
+  if (planned) lines.push(`${planned.id} · ${planned.desc}`);
+  const pr = readToonStore(
+    path.join(root, '.hivemind', 'memory', 'parking-lot.toon'),
+    'bee report');
+  if (pr.err) return { err: pr.err };
+  for (const it of pr.items) {
+    if (parkIsResolved(it)) continue;
+    const names = `${it.item ?? ''} ${it.context ?? ''}`;
+    if (!/(?:\bP\d+\b|\bphase\s+\d+\b)/i.test(names)) continue;
+    const unpark = it['unpark-when'] && it['unpark-when'] !== '-'
+      ? ` · unpark: ${it['unpark-when']}` : '';
+    lines.push(`${it.id} · ${ageOf(it.opened)} · ${it.item ?? '-'}${unpark}`);
+  }
+  if (lines.length === 0) return { text: 'none' };
+  return { text: lines.join('\n') };
+}
+
+// ---- report review (P9 task 5 — the walk) --------------------------
+// Walks the tracker's keeper section and prints a digest: every
+// inbox item addressed keeper (keeper-origin pinned first, ages
+// in days), indented cross-references under each (parked ids
+// with their state, commit refs), resolution candidates where
+// evidence exists. Then stamps .hivemind/report-walk.toon so the
+// tracker's Done-since counts from this walk. Resolutions are
+// NEVER performed here — the digest closes on the reminder, and
+// the store commands run them on the keeper's word.
+
+const REVIEW_REMINDER =
+  'resolutions run through the store commands ' +
+  '(bee inbox done --note, bee park resolve) — ' +
+  "the keeper's word, recorded.";
+
+const WALK_HEADER =
+  '# report walk stamp — the last bee report review run; ' +
+  'bee report reads it for Done since';
+
+const PARK_ID_RE = /\bPL-(?:[A-Z]+-)?\d+/g;
+const COMMIT_RE = /\b[0-9a-f]{7,40}\b/g;
+const PHASE_RE = /\b(?:p(\d+)|phase\s+(\d+))\b/gi;
+
+// Age in whole days (the walk's granularity); null when the
+// opened stamp is undatable.
+function ageInDays(iso) {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+}
+
+// Cross-reference and candidate lines under one digest item,
+// text order within each class, ids deduped. Unknown PL ids
+// still show (a reference the store cannot back is itself a
+// finding); phase candidates fire only on a `done` row.
+function reviewRefLines(text, parkItems, phaseRows) {
+  const lines = [];
+  const seenPark = new Set();
+  for (const m of text.matchAll(PARK_ID_RE)) {
+    const pid = m[0];
+    if (seenPark.has(pid)) continue;
+    seenPark.add(pid);
+    const hit = parkItems.find((p) => p.id === pid);
+    const state = !hit ? 'unknown'
+      : parkIsResolved(hit) ? 'resolved' : 'parked';
+    lines.push(`  ${pid} · ${state}`);
+    if (hit && parkIsResolved(hit)) {
+      lines.push(`  resolution candidate: ${pid} resolved`);
+    }
+  }
+  const seenCommit = new Set();
+  for (const m of text.matchAll(COMMIT_RE)) {
+    if (seenCommit.has(m[0])) continue;
+    seenCommit.add(m[0]);
+    lines.push(`  ${m[0]} · commit`);
+  }
+  const seenPhase = new Set();
+  for (const m of text.matchAll(PHASE_RE)) {
+    const pid = 'P' + (m[1] ?? m[2]);
+    if (seenPhase.has(pid)) continue;
+    seenPhase.add(pid);
+    const row = phaseRows.find((r) => r.id === pid);
+    if (row && row.status === 'done') {
+      lines.push(`  resolution candidate: ${pid} done`);
+    }
+  }
+  return lines;
+}
+
+function reportReview(args) {
+  // --stale [<days>] carries an optional value — parseArgs has no
+  // such shape, so the scan is manual; --stale-days <n> is the
+  // named calibration. Stale flagging itself is always on (the
+  // walk's job); the flags only set the threshold, default 30.
+  // Anything left after the scan is unknown to review and errors
+  // through the strict flags() check.
+  let staleDays = 30;
+  const rest = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--stale') {
+      const nxt = args[i + 1];
+      if (nxt !== undefined && /^\d+$/.test(nxt)) {
+        staleDays = Number(nxt);
+        i++;
+      }
+    } else if (a === '--stale-days') {
+      const nxt = args[i + 1];
+      if (nxt === undefined || !/^\d+$/.test(nxt)) {
+        return reportUsageErr(
+          'bee report review: --stale-days needs a number');
+      }
+      staleDays = Number(nxt);
+      i++;
+    } else {
+      rest.push(a);
+    }
+  }
+  const f = flags(rest, {});
+  if (f.error) return reportUsageErr(f.error);
+  const pr = perRepoRoot('report review');
+  if (pr.err) return { code: 1, out: '', err: pr.err };
+  const root = pr.root;
+  const ir = readInbox(path.join(root, '.hivemind', 'inbox.toon'));
+  if (ir.err) {
+    return { code: 1, out: '',
+      err: 'bee report review: ' +
+        ir.err.replace(/^bee inbox: /, '') };
+  }
+  const kr = readToonStore(
+    path.join(root, '.hivemind', 'memory', 'parking-lot.toon'),
+    'bee report review');
+  if (kr.err) return { code: 1, out: '', err: kr.err };
+  const phaseRows = phaseRowsCollect(root);
+
+  const items = ir.items.filter(
+    (it) => it.addressee === 'keeper' && it.state !== 'done');
+  const age = (it) => Date.parse(it.opened) || 0;
+  const ordered = [
+    ...items.filter((it) => originOf(it) === 'keeper')
+      .sort((a, b) => age(a) - age(b)),
+    ...items.filter((it) => originOf(it) !== 'keeper')
+      .sort((a, b) => age(a) - age(b)),
+  ];
+
+  const blocks = ordered.map((it) => {
+    const days = ageInDays(it.opened);
+    let line =
+      `${it.id} · ${days === null ? '?' : days + 'd'} · ${it.text}`;
+    if (days !== null && days > staleDays) {
+      line += ` · STALE (${days}d)`;
+    }
+    return [line, ...reviewRefLines(it.text ?? '', kr.items, phaseRows)]
+      .join('\n');
+  });
+  let digest = `# Review walk — ${path.basename(root)}\n\n`;
+  digest += blocks.length > 0 ? blocks.join('\n\n') + '\n\n'
+    : 'none addressed keeper\n\n';
+  digest += REVIEW_REMINDER + '\n';
+  // Emit FIRST — the stamp write follows the emitted digest, the
+  // regen reminder prints after the stamp (the plan's order).
+  emitNow(digest);
+
+  const walkPath = path.join(root, '.hivemind', 'report-walk.toon');
+  const wr = readToonStore(walkPath, 'bee report review');
+  if (wr.err) return { code: 1, out: '', err: wr.err };
+  const walkItem = wr.items[0] ?? {};
+  walkItem.walk = isoStampLocal();
+  announceWrite(walkPath);
+  try {
+    atomicWrite(walkPath,
+      renderToonStore([walkItem], ['walk'], WALK_HEADER));
+  } catch (e) {
+    return { code: 1, out: '',
+      err: `bee report review: cannot write ${walkPath}: ` +
+        `${e.message}\n` };
+  }
+  return { code: 0,
+    out: 'regen: run bee report — Done since now counts from ' +
+      'this walk\n',
+    err: '' };
+}
+
 function cmdReport(rest) {
   if (rest[0] === 'help') {
     return { code: 0, out: REPORT_USAGE, err: '' };
   }
+  // P9 task 5 — the walk rides the tracker's command, dispatched
+  // before flag parsing (a bare subcommand word is not a flag).
+  if (rest[0] === 'review') {
+    return reportReview(rest.slice(1));
+  }
   const f = flags(rest, {
     check: { type: 'boolean' },
-    status: { type: 'string' },
     report: { type: 'string' },
-    store: { type: 'string' },
   });
   if (f.error) {
     return reportUsageErr(f.error);
   }
-  let statusPath;
   let reportPath;
-  if (f.values.status) statusPath = path.resolve(f.values.status);
-  if (f.values.report) reportPath = path.resolve(f.values.report);
-  if (statusPath === undefined || reportPath === undefined) {
-    // Defaulting only — explicit flags bypass the guard (ruling b).
-    const rootDefault = perRepoRoot('report');
-    if (rootDefault.err) {
-      return { code: 1, out: '', err: rootDefault.err };
+  let root;
+  if (f.values.report) {
+    // Explicit target, guard-free (IN-010 ruling b); the stores
+    // still resolve to the current repo.
+    reportPath = path.resolve(f.values.report);
+    const r = spawnSync('git', ['rev-parse', '--show-toplevel'],
+      { cwd: process.cwd(), encoding: 'utf8' });
+    root = r.status === 0 ? r.stdout.trim() : process.cwd();
+  } else {
+    // Defaulting only — an explicit --report bypasses the guard.
+    const pr = perRepoRoot('report');
+    if (pr.err) {
+      return { code: 1, out: '', err: pr.err };
     }
-    if (statusPath === undefined) {
-      statusPath = path.join(rootDefault.root, '.hivemind', 'status.md');
-    }
-    if (reportPath === undefined) {
-      reportPath = path.join(rootDefault.root, '.hivemind',
-        'keeper-report.md');
-    }
+    root = pr.root;
+    reportPath = path.join(root, '.hivemind', 'keeper-report.md');
   }
-  const repoRoot = path.resolve(path.dirname(statusPath), '..');
-
-  let statusText;
-  try {
-    statusText = fs.readFileSync(statusPath, 'utf8');
-  } catch (e) {
+  const needs = trackerNeedsKeeper(
+    path.join(root, '.hivemind', 'inbox.toon'));
+  if (needs.err) {
     return { code: 1, out: '',
-      err: `bee report: cannot read ${statusPath}: ${e.message}\n` };
+      err: 'bee report: ' + needs.err.replace(/^bee inbox: /, '') };
   }
+  const done = trackerDoneSince(root);
+  if (done.err) return { code: 1, out: '', err: done.err };
+  const next = trackerNext(root);
+  if (next.err) return { code: 1, out: '', err: next.err };
 
-  const oldText = fs.existsSync(reportPath)
-    ? fs.readFileSync(reportPath, 'utf8')
-    : null;
-  const parsed = oldText !== null ? splitZones(oldText) : null;
-  if (oldText !== null && parsed === null) {
-    return {
-      code: 1, out: '',
-      err: `bee report: ${reportPath} is missing or mis-orders a zone ` +
-           `heading; refusing to write — hand-fix first\n`,
-    };
-  }
-
-  // Needs-the-keeper derivation: the inbox store whenever it
-  // exists; status bullets only when the store is absent.
-  const storePath = f.values.store
-    ? path.resolve(f.values.store)
-    : path.join(repoRoot, '.hivemind', 'inbox.toon');
-  const sr = readInbox(storePath);
-  if (sr.err) {
-    return { code: 1, out: '',
-      err: 'bee report: ' + sr.err.replace(/^bee inbox: /, '') };
-  }
-  const storeAsks = inboxKeeperAsks(sr.items, repoRoot);
-  // Source of truth = the store whenever it exists (review r1
-  // blocking fix): deriving from it even when zero keeper asks are
-  // open — falling back only when the store is absent (pre-
-  // migration) never lets the rendered region's non-keeper view
-  // bullets leak into Needs the keeper.
-  const fromStore = fs.existsSync(storePath);
-  const derived = fromStore ? storeAsks
-    : queueBullets(statusText).map((b) => absolutize(b, repoRoot));
-  const source = fromStore ? '.hivemind/inbox.toon' : '.hivemind/status.md';
-
-  const zones = parsed !== null
-    ? parsed.zones
-    : {
-      "Keeper's list":
-        "(the keeper's come-back items — add on the keeper's word)",
-      'Needs the keeper': '(none)',
-      'Changed since last report': '(none)',
-      'Worth a sample': '(none)',
-    };
-  const header = parsed !== null
-    ? parsed.header.replace(
-        /\*\*Generated:\*\*[^\n]*(?:\n(?!\s*$|\*\*|#)[^\n]*)*(?:\n\*\*Source:\*\*[^\n]*)?$/m,
-        `**Generated:** ${stamp()} by bee report (merge regen) · ` +
-        `**Source:** \`${source}\``)
-    : freshHeader(source).replace('{STAMP}', stamp());
-
-  zones['Needs the keeper'] = mergeNeeds(
-    derived, zones['Needs the keeper']);
-
-  const out = header.replace(/\n+$/, '') + '\n\n' + renderZones(zones);
+  const out =
+    `# Keeper tracker — ${path.basename(root)}\n\n` +
+    `**Generated:** ${stamp()} by bee report · ` +
+    '**Source:** the stores (inbox, phases, logbook, park)\n\n' +
+    `## In flight\n\n${trackerInFlight(root)}\n\n` +
+    `## Done since\n\n${done.text}\n\n` +
+    `## Needs the keeper\n\n${needs.text}\n\n` +
+    `## Next\n\n${next.text}\n`;
   if (f.values.check) {
     return { code: 0, out, err: '' };
   }
   fs.mkdirSync(path.dirname(reportPath), { recursive: true });
   announceWrite(reportPath);
   atomicWrite(reportPath, out);
-  return {
-    code: 0,
-    out: `bee report: wrote ${reportPath}\n` +
-      `next: surface ${reportPath} to the keeper\n`,
-    err: '',
-  };
+  return { code: 0, out, err: '' };
 }
 
 // ---- inbox (P4 — .hivemind/inbox.toon, agent-primary TOON store) ----
@@ -1177,9 +1369,9 @@ flags:
   --origin <role>    provenance on add (default: bee; capture: capture)
   --ref <path>       optional pointer riding the item (default: -)
   --note <how>       how it was resolved (recorded on done)
-  --status <path>    status file the render region lives in
-                     (render default .hivemind/status.md; add/done/
-                     capture accept it to refresh the region in the
+  --status <path>    status file the render writes (derived view;
+                     render default .hivemind/status.md; add/done/
+                     capture accept it to refresh the view in the
                      same run — else the store-derived default)
   --full             all fields, no truncation
   --check            never write; report what would happen
@@ -1189,17 +1381,18 @@ store: TOON — one item per block, blank line between; ids IN-NNN
 (monotonic, never reused); state open → taken → done; list counts
 not-done items as open; ages from ISO opened timestamps.
 
-render: writes the open-items view (grouped by addressee, oldest
-first, with ages; full text) between <!-- inbox:render --> markers
-in the status file; creates the region under the "Awaiting keeper"
-heading (replacing a hand-written section) when absent; text
-outside the region is never touched.
+render: regenerates the WHOLE status file — the derived-view
+header, the "Awaiting keeper" region (open items grouped by
+addressee, oldest first, with ages; full text, fenced by
+<!-- inbox:render --> markers), and the pointers block. Hand
+edits revert at the next render; single writer, no merging.
 `;
 
 const CAPTURE_USAGE = `bee capture "<thought>" — quick thought into the keeper's inbox
 (routing stays conversational; this only records the thought)
 
-usage: bee capture "<thought>" [--check] [--store <path>] [--status <path>]
+usage: bee capture "<thought>" [--origin <origin>] [--check] [--store <path>] [--status <path>]
+  --origin <origin>  provenance stamped on the item (keeper for keeper thoughts)
 `;
 
 function inboxUsageErr(e) {
@@ -1397,6 +1590,54 @@ function inboxAdd(args) {
   });
 }
 
+// P9 task 1 — the origin class split: keeper-origin items (the
+// keeper's own thoughts) pin above agent-origin items in every
+// view; age order holds within each class. The list and the
+// render region share these helpers so both views split the
+// same way.
+function originOf(it) {
+  return it.origin === 'keeper' ? 'keeper' : 'other';
+}
+
+function oldestOf(list) {
+  const age = (it) => Date.parse(it.opened) || 0;
+  return list.reduce((a, b) => age(a) <= age(b) ? a : b);
+}
+
+// Addressee groups (alphabetical), each split into keeper-origin
+// and agent-origin blocks — keeper first, each age-sorted. Split
+// headers appear only when a group mixes origin classes.
+function inboxGroupBlocks(open) {
+  const age = (it) => Date.parse(it.opened) || 0;
+  const groups = new Map();
+  for (const it of open) {
+    if (!groups.has(it.addressee)) groups.set(it.addressee, []);
+    groups.get(it.addressee).push(it);
+  }
+  const names = [...groups.keys()].sort((a, b) =>
+    a.toLowerCase() < b.toLowerCase() ? -1 :
+      a.toLowerCase() > b.toLowerCase() ? 1 : 0);
+  return names.map((name) => {
+    const g = groups.get(name);
+    const keeper = g.filter((it) => originOf(it) === 'keeper')
+      .sort((x, y) => age(x) - age(y));
+    const other = g.filter((it) => originOf(it) !== 'keeper')
+      .sort((x, y) => age(x) - age(y));
+    return { name, items: g, keeper, other,
+      mixed: keeper.length > 0 && other.length > 0 };
+  });
+}
+
+// A group's renderable blocks: [classLabel, items] pairs — the
+// label names the origin class for a split block and is null for
+// a pure group (no split to show).
+function originBlocksOf(grp) {
+  if (!grp.mixed) {
+    return [[null, grp.keeper.length > 0 ? grp.keeper : grp.other]];
+  }
+  return [['keeper', grp.keeper], ['other', grp.other]];
+}
+
 function inboxList(args) {
   const f = flags(args, {
     for: { type: 'string' },
@@ -1434,16 +1675,26 @@ function inboxList(args) {
     out += (f.values.check ? '--check: would mark taken: '
       : 'marked taken: ') + toStamp.map((i) => i.id).join(', ') + '\n';
   }
-  for (const it of view) {
-    if (f.values.full) {
-      out += `${it.id} · ${it.addressee} · ${it.state} · ` +
-        `${ageOf(it.opened)} · ${it.text}\n` +
-        `  origin: ${it.origin} · ref: ${it.ref} · ` +
-        `opened: ${it.opened} · taken: ${it.taken} · done: ${it.done}` +
-        (it.note !== undefined ? ` · note: ${it.note}` : '') + '\n';
-    } else {
-      out += `${it.id} · ${it.addressee} · ${ageOf(it.opened)} · ` +
-        `${truncText(it.text)}\n`;
+  for (const grp of inboxGroupBlocks(view)) {
+    out += `\n${grp.name} (${grp.items.length} open · oldest ` +
+      `${ageOf(oldestOf(grp.items).opened)}):\n`;
+    for (const [cls, block] of originBlocksOf(grp)) {
+      if (cls !== null) {
+        out += `\n${cls} (${block.length} open · oldest ` +
+          `${ageOf(oldestOf(block).opened)}):\n`;
+      }
+      for (const it of block) {
+        if (f.values.full) {
+          out += `${it.id} · ${it.addressee} · ${it.state} · ` +
+            `${ageOf(it.opened)} · ${it.text}\n` +
+            `  origin: ${it.origin} · ref: ${it.ref} · ` +
+            `opened: ${it.opened} · taken: ${it.taken} · done: ${it.done}` +
+            (it.note !== undefined ? ` · note: ${it.note}` : '') + '\n';
+        } else {
+          out += `${it.id} · ${it.addressee} · ${ageOf(it.opened)} · ` +
+            `${truncText(it.text)}\n`;
+        }
+      }
     }
   }
   if (toStamp.length > 0 && !f.values.check) {
@@ -1527,14 +1778,21 @@ function inboxDone(args) {
   }
   const w = writeInbox(storePath, r.items);
   if (w) return { code: 1, out: '', err: w };
+  // P9 task 1 — resolving a keeper-origin item carries its origin
+  // in the output: the audit trail the report review-walk reads.
+  const originLine = it.origin === 'keeper'
+    ? `${it.id} is keeper-origin — resolved by the keeper's word ` +
+      `(recorded via --note)\n`
+    : '';
   return withRegionRefresh(storePath,
     f.values.status ? path.resolve(f.values.status)
       : derivedStatusPath(storePath),
-    { code: 0, out: `${it.id} done — bee inbox render refreshes ` +
-      `the status view\n`, err: '' });
+    { code: 0, out: originLine + `${it.id} done — bee inbox render ` +
+      `refreshes the status view\n`, err: '' });
 }
 
-// ---- render (P4 Task 2 — the status file's marked inbox region) ----
+// ---- render (P9 task 6 — status.md is a derived view; bee inbox
+// render is its single writer: the whole file regenerates) ----
 
 const RENDER_OPEN = '<!-- inbox:render -->';
 const RENDER_CLOSE = '<!-- /inbox:render -->';
@@ -1543,74 +1801,47 @@ const RENDER_HEADING = '## Awaiting keeper (rendered from inbox.toon)';
 function inboxRenderView(items) {
   const open = items.filter((it) => it.state !== 'done');
   if (open.length === 0) return '0 open';
-  const age = (it) => Date.parse(it.opened) || 0;
-  const oldest = open.reduce((a, b) => age(a) <= age(b) ? a : b);
-  const groups = new Map();
-  for (const it of open) {
-    if (!groups.has(it.addressee)) groups.set(it.addressee, []);
-    groups.get(it.addressee).push(it);
-  }
-  const names = [...groups.keys()].sort((a, b) =>
-    a.toLowerCase() < b.toLowerCase() ? -1 :
-      a.toLowerCase() > b.toLowerCase() ? 1 : 0);
-  let out = `${open.length} open · oldest ${ageOf(oldest.opened)}`;
-  for (const name of names) {
-    const g = groups.get(name).sort((x, y) => age(x) - age(y));
-    out += `\n\n${name} (${g.length} open · oldest ${ageOf(g[0].opened)}):`;
-    for (const it of g) {
-      const ref = it.ref && it.ref !== '-' ? ` · ref: ${it.ref}` : '';
-      out += `\n- ${it.id} · ${ageOf(it.opened)} — ${it.text}${ref}`;
+  let out = `${open.length} open · oldest ${ageOf(oldestOf(open).opened)}`;
+  for (const grp of inboxGroupBlocks(open)) {
+    out += `\n\n${grp.name} (${grp.items.length} open · oldest ` +
+      `${ageOf(oldestOf(grp.items).opened)}):`;
+    for (const [cls, block] of originBlocksOf(grp)) {
+      if (cls !== null) {
+        out += `\n${cls} (${block.length} open · oldest ` +
+          `${ageOf(oldestOf(block).opened)}):`;
+      }
+      for (const it of block) {
+        const ref = it.ref && it.ref !== '-' ? ` · ref: ${it.ref}` : '';
+        out += `\n- ${it.id} · ${ageOf(it.opened)} — ${it.text}${ref}`;
+      }
     }
   }
   return out;
 }
 
-function renderIntoStatus(statusText, view, statusPath) {
-  const openIdx = statusText.indexOf(RENDER_OPEN);
-  const closeIdx = statusText.indexOf(RENDER_CLOSE);
-  if (openIdx !== -1 || closeIdx !== -1) {
-    if (openIdx === -1 || closeIdx === -1 || closeIdx < openIdx) {
-      return {
-        err: `bee inbox render: unbalanced render markers in ` +
-          `${statusPath} — hand-fix the <!-- inbox:render --> pair, ` +
-          `then re-run\n`,
-      };
-    }
-    const before = statusText.slice(0, openIdx + RENDER_OPEN.length);
-    const after = statusText.slice(closeIdx);
-    return { text: `${before}\n${view}\n${after}`, note: 'region updated' };
-  }
-  // No region yet: create it under the rendered heading, replacing
-  // a hand-written "Awaiting keeper" section when one exists.
-  const lines = statusText.split('\n');
-  const section =
-    `${RENDER_HEADING}\n\n${RENDER_OPEN}\n${view}\n${RENDER_CLOSE}`;
-  const start = lines.findIndex((l) => l.startsWith('## Awaiting keeper'));
-  if (start !== -1) {
-    let end = lines.length;
-    for (let i = start + 1; i < lines.length; i++) {
-      if (/^## /.test(lines[i])) { end = i; break; }
-    }
-    return {
-      text: end < lines.length
-        ? [...lines.slice(0, start), section, '', ...lines.slice(end)]
-            .join('\n')
-        : [...lines.slice(0, start), section].join('\n') + '\n',
-      note: 'replaced hand-written queue section',
-    };
-  }
-  const first = lines.findIndex((l) => /^## /.test(l));
-  if (first === -1) {
-    return {
-      text: statusText.replace(/\n+$/, '') + '\n\n' + section + '\n',
-      note: 'region created',
-    };
-  }
-  return {
-    text: [...lines.slice(0, first), section, '', ...lines.slice(first)]
-      .join('\n'),
-    note: 'region created',
-  };
+// The repo name the derived header carries: the directory holding
+// the .hivemind the status file lives in (the repo root); the
+// status file's own directory otherwise (explicit --status paths).
+function statusRepoName(statusPath) {
+  const dir = path.dirname(statusPath);
+  return path.basename(dir) === '.hivemind'
+    ? path.basename(path.dirname(dir))
+    : path.basename(dir);
+}
+
+// The WHOLE derived status file: the derived-view header, the
+// awaiting-keeper region (the view fenced by the render markers,
+// under the rendered heading), and the closing pointers block.
+// This is everything the file contains — a render regenerates it
+// wholesale; hand-written prose never survives one.
+function deriveStatusFile(view, repoName) {
+  return `# Status — ${repoName} · derived view (bee inbox render is ` +
+    `the single writer; hand edits revert)\n\n` +
+    `${RENDER_HEADING}\n\n${RENDER_OPEN}\n${view}\n${RENDER_CLOSE}\n\n` +
+    `## Pointers\n\n` +
+    `- Phases: \`bee phase list\` · in-flight detail in the tracker ` +
+    `(\`bee report\`)\n` +
+    `- Design state: \`bee design status\`\n`;
 }
 
 function inboxRender(args) {
@@ -1640,13 +1871,6 @@ function inboxRender(args) {
   }
   const r = readInbox(storePath);
   if (r.err) return { code: 1, out: '', err: r.err };
-  let statusText;
-  try {
-    statusText = fs.readFileSync(statusPath, 'utf8');
-  } catch (e) {
-    return { code: 1, out: '',
-      err: `bee inbox render: cannot read ${statusPath}: ${e.message}\n` };
-  }
   const view = inboxRenderView(r.items);
   // review r1 fix: item text embedding a render marker would break
   // region isolation on the next render — refuse, hand-fix line.
@@ -1655,27 +1879,30 @@ function inboxRender(args) {
       err: 'bee inbox render: an item text contains a render marker — ' +
         'hand-fix the store (remove <!-- inbox:render --> from item text), then re-run\n' };
   }
-  const res = renderIntoStatus(statusText, view, statusPath);
-  if (res.err) return { code: 1, out: '', err: res.err };
+  // P9 task 6 — the file is derived: the WHOLE file regenerates
+  // (header + region + pointers). Hand-written prose is replaced,
+  // never merged — the old file is not even read.
+  const text = deriveStatusFile(view, statusRepoName(statusPath));
   if (f.values.check) {
     return { code: 0, out: `--check: would render into ${statusPath} ` +
-      `(${res.note})\n${RENDER_OPEN}\n${view}\n${RENDER_CLOSE}\n`, err: '' };
+      `(whole file, derived view)\n${text}`, err: '' };
   }
   try {
+    fs.mkdirSync(path.dirname(statusPath), { recursive: true });
     announceWrite(statusPath);
-    atomicWrite(statusPath, res.text);
+    atomicWrite(statusPath, text);
   } catch (e) {
     return { code: 1, out: '',
       err: `bee inbox render: cannot write ${statusPath}: ${e.message}\n` };
   }
   return { code: 0,
-    out: `bee inbox render: ${res.note} — ${statusPath}\n` +
+    out: `bee inbox render: status view regenerated — ${statusPath}\n` +
       `next: bee report renders the keeper digest\n`, err: '' };
 }
 
-// ---- post-mutation region refresh (P8 item 24c) ----
+// ---- post-mutation status refresh (P8 item 24c, P9 task 6) ----
 // After a successful store mutation (inbox add/done, capture, park
-// add/resolve), re-render the status region in the SAME invocation
+// add/resolve), regenerate the status view in the SAME invocation
 // so the view's membership and ages always match a fresh render —
 // never the frozen pre-mutation one. Any failure to refresh is an
 // informational stderr note: the mutation stands, exit stays 0.
@@ -1694,6 +1921,10 @@ function derivedStatusPath(storePath) {
 
 // inboxStorePath is the INBOX store the view renders from (never
 // the park store — park refreshes the inbox-owned region).
+// Best-effort by design: only a file already carrying a balanced
+// marker pair (i.e. already in derived shape) is regenerated; a
+// hand-edited, region-less, or marker-mangled file is left for
+// `bee inbox render` — the single writer — with a note saying so.
 function refreshStatusRegion(inboxStorePath, statusPath) {
   let text;
   try {
@@ -1702,9 +1933,16 @@ function refreshStatusRegion(inboxStorePath, statusPath) {
     return { err: `status view not refreshed: cannot read ${statusPath} ` +
       `(${e.message}) — run bee inbox render when a status file exists\n` };
   }
-  if (!text.includes(RENDER_OPEN) && !text.includes(RENDER_CLOSE)) {
+  const hasOpen = text.includes(RENDER_OPEN);
+  const hasClose = text.includes(RENDER_CLOSE);
+  if (!hasOpen && !hasClose) {
     return { err: `status view not refreshed: no render region in ` +
       `${statusPath} — bee inbox render creates one\n` };
+  }
+  if (hasOpen !== hasClose) {
+    return { err: `status view not refreshed: unbalanced render markers ` +
+      `in ${statusPath} — hand-fix the <!-- inbox:render --> pair, ` +
+      `then re-run\n` };
   }
   if (!fs.existsSync(inboxStorePath)) {
     return { err: `status view not refreshed: no inbox store at ` +
@@ -1720,14 +1958,10 @@ function refreshStatusRegion(inboxStorePath, statusPath) {
     return { err: 'status view not refreshed: an item text contains a ' +
       'render marker — hand-fix the store, then bee inbox render\n' };
   }
-  const res = renderIntoStatus(text, view, statusPath);
-  if (res.err) {
-    return { err: 'status view not refreshed: ' +
-      res.err.replace(/^bee inbox render: /, '') };
-  }
   try {
     announceWrite(statusPath);
-    atomicWrite(statusPath, res.text);
+    atomicWrite(statusPath,
+      deriveStatusFile(view, statusRepoName(statusPath)));
   } catch (e) {
     return { err: `status view not refreshed: cannot write ${statusPath}: ` +
       `${e.message}\n` };
@@ -1735,7 +1969,7 @@ function refreshStatusRegion(inboxStorePath, statusPath) {
   return { ok: `status view refreshed: ${statusPath}\n` };
 }
 
-// Shared mutation-epilogue: refresh the region at statusPath
+// Shared mutation-epilogue: refresh the status view at statusPath
 // (rendered from inboxStorePath) and fold the note into the command
 // result without failing it.
 function withRegionRefresh(inboxStorePath, statusPath, base) {
@@ -1762,6 +1996,7 @@ function cmdCapture(rest) {
     return { code: 0, out: CAPTURE_USAGE, err: '' };
   }
   const f = flags(rest, {
+    origin: { type: 'string' },
     check: { type: 'boolean' },
     store: { type: 'string' },
     status: { type: 'string' },
@@ -1776,13 +2011,21 @@ function cmdCapture(rest) {
     return { code: 1, out: '',
       err: 'bee capture: expected "<thought>"\n\n' + CAPTURE_USAGE };
   }
+  // --origin stamps the item's provenance: single-line
+  // (the inbox-add field shape), lowercase letters, digits, dashes.
+  const origin = f.values.origin ?? 'capture';
+  if (origin.includes('\n') || !/^[a-z0-9-]+$/.test(origin)) {
+    return { code: 1, out: '',
+      err: 'bee capture: --origin must be single-line, lowercase ' +
+        'letters, digits, dashes\n\n' + CAPTURE_USAGE };
+  }
   const sp = storePathOf(f.values.store, 'capture');
   if (sp.err) return { code: 1, out: '', err: sp.err };
   return inboxAddItem({
     storePath: sp.path,
     addressee: 'keeper',
     text: pos[0],
-    origin: 'capture',
+    origin,
     check: f.values.check,
     verb: 'captured',
     statusFlag: f.values.status,
@@ -2788,8 +3031,11 @@ commands:
                     designs/YYYY-MM-DD-<slug>.md with title + date
                     filled (machine block starts live); refuses to
                     overwrite an existing doc
-  pick-up …         stamp picked-up + phase + frozen hash; only live
+  pick-up …         snapshot-commit the doc (force-add), then
+                    stamp picked-up + phase + frozen hash; only live
   implement …       stamp implemented + merge hash; only picked-up
+
+pick-up snapshots: the doc is force-added and committed at pick-up (local-fluid between pick-ups).
 
 flags:
   --check           mutations (new/pick-up/implement): never write;
@@ -5093,9 +5339,11 @@ commands:
                             decision inventory itself is exempt —
                             it is expected pre-close); then flip
                             the phase row → done + close note and
-                            stamp its unstamped design docs
-                            (missing row: informational, never
-                            a failure)
+                            stamp its unstamped design docs, then
+                            commit the tail — row flip + tracked
+                            stamp writes, one commit before the
+                            push (missing row: informational,
+                            never a failure)
                   3 rest    persistent worktree on phase/<n>
                             detached at main (skipped when none)
                   4 delete  branch phase/<n> (-d, merged only)
@@ -5206,6 +5454,32 @@ function phaseFindPlan(root, n) {
       'then re-run\n' };
   }
   return { plan: hits[0].file, header: hits[0].header };
+}
+
+// The phase's plan as it lives on the phase BRANCH tree — the
+// close's plan fallback (a plan written during the phase may not
+// be on main yet; it arrives with the close merge). Returns
+// { plan, header } — plan is the repo-relative path, since the
+// main checkout may not hold the file — or null when the branch
+// tree carries no unambiguous P<n> plan. The shared lookups
+// (list, inventory) stay main-tree; only the close falls back.
+function phaseBranchPlan(root, branch, n) {
+  const ls = phaseGit(root, ['ls-tree', '--name-only', branch,
+    '.hivemind/plans/']);
+  if (ls.status !== 0) return null;
+  const hits = [];
+  for (const rel of ls.stdout.split('\n')
+      .filter((x) => x.endsWith('.md'))) {
+    const show = phaseGit(root, ['show', `${branch}:${rel}`]);
+    if (show.status !== 0) continue;
+    const parsed = parsePlanHeader(show.stdout, path.basename(rel));
+    if (parsed.err) continue;
+    const pm = /^p(\d+)$/i.exec((parsed.header.phase || '').trim());
+    if (pm !== null && Number(pm[1]) === n) {
+      hits.push({ plan: rel, header: parsed.header });
+    }
+  }
+  return hits.length === 1 ? hits[0] : null;
 }
 
 // The worktree holding <branch> checked out (null when none) —
@@ -5394,6 +5668,38 @@ function phaseInventory(args) {
 // at the persistent worktree when it is clean, else a throwaway
 // detached worktree (added + removed; the honest branch tree, not
 // a possibly-dirty checkout).
+// Copy the branch's gitignored local-fluid files (plain paths
+// only — no globs) from the root's working tree into a freshly
+// materialized branch tree, so a suite run there sees the same
+// world the root runs in (post-sweep closes: the fluid set does
+// not ride git worktree add). Best-effort by design.
+function syncLocalFluid(root, branch, dst) {
+  const ig = phaseGit(root, ['show', `${branch}:.gitignore`]);
+  if (ig.status !== 0) return;
+  for (const raw of ig.stdout.split('\n')) {
+    const pat = raw.trim();
+    if (pat === '' || pat.startsWith('#')) continue;
+    if (pat.includes('*')) continue; // glob — nothing to copy
+    const rel = pat.replace(/\/$/, '');
+    const src = path.join(root, rel);
+    let st;
+    try {
+      st = fs.statSync(src);
+    } catch (e) {
+      continue; // absent on the root's disk — nothing to copy
+    }
+    try {
+      const to = path.join(dst, rel);
+      if (st.isDirectory()) {
+        fs.cpSync(src, to, { recursive: true });
+      } else {
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.copyFileSync(src, to);
+      }
+    } catch (e) { /* best-effort: skip, never gate-fatal */ }
+  }
+}
+
 function phaseSuiteGate(root, branch, suite, pwt, pwtClean) {
   let dir = null;
   let tmp = null;
@@ -5409,6 +5715,17 @@ function phaseSuiteGate(root, branch, suite, pwt, pwtClean) {
     const add = phaseGit(root, ['worktree', 'add', '--detach', tmp, branch]);
     if (add.status !== 0) {
       addErr = firstOutputLine(add) || `git exit ${add.status}`;
+    } else {
+      // Post-sweep closes (commit-record map): the branch's
+      // deliberately-untracked local-fluid files (designs/,
+      // status.md, keeper-report.md — the map's OUT set) do not
+      // ride `git worktree add`, but the suite exercises them
+      // (scaffold templates, hash-untouched probes). Copy the
+      // branch-ignored plain paths from the root's disk into the
+      // materialized tree so the gate tests the world the close
+      // runs in. Best-effort: unreadable or glob paths skip, never
+      // gate-fatal.
+      syncLocalFluid(root, branch, tmp);
     }
   }
   let res = null;
@@ -5530,7 +5847,11 @@ function phaseRowDesigns(cell) {
 // placeholder) and stamp the row's unstamped design docs via
 // scripts/design.sh (cwd = the closed repo; refusals informational).
 // Flip, note, and (implemented @ …) annotations land in ONE atomic
-// row write. Returns { lines, written }; a missing row, an
+// row write. Returns { lines, written, file, stampedDocs } — file
+// is the board's repo-relative path (undefined when no board was
+// found), stampedDocs the repo-relative docs this run stamped or
+// recovered (the close's tail commit adds the tracked ones; the
+// rest are local-fluid and stay untracked); a missing row, an
 // already-done row, and design refusals are informational lines —
 // never failures. Only the row write itself failing sets err.
 function phaseRowFlip(root, n, mergeSha, check) {
@@ -5539,19 +5860,19 @@ function phaseRowFlip(root, n, mergeSha, check) {
   if (found.none !== undefined) {
     lines.push(`  phase row: ${found.none} — ` +
       (check ? 'would skip\n' : 'flip skipped\n'));
-    return { lines, written: false };
+    return { lines, written: false, stampedDocs: [] };
   }
   const rel = path.relative(root, found.file);
   const cells = found.lines[found.rowIdx].split('|');
   if (cells.length < 9) {
     lines.push(`  phase row: ${rel} row does not follow the 7-column ` +
       `template — ${check ? 'would skip' : 'flip skipped'}\n`);
-    return { lines, written: false };
+    return { lines, written: false, file: rel, stampedDocs: [] };
   }
   const statusOld = cells[3].trim();
   if (statusOld === 'done') {
     lines.push(`  phase row: P${n} already done — no-op (${rel})\n`);
-    return { lines, written: false };
+    return { lines, written: false, file: rel, stampedDocs: [] };
   }
   const designs = phaseRowDesigns(cells[4]);
   const todo = designs.filter((d) => !d.stamped);
@@ -5563,10 +5884,11 @@ function phaseRowFlip(root, n, mergeSha, check) {
     lines.push(todo.length === 0 ? designNote
       : `  designs: would stamp ${todo
           .map((d) => path.join('.hivemind', d.entry)).join(', ')}\n`);
-    return { lines, written: false };
+    return { lines, written: false, file: rel, stampedDocs: [] };
   }
   // stamp the unstamped docs first — annotations ride the row write
   const stamped = [];
+  const stampedDocs = [];
   for (const d of todo) {
     const r = runDesignScript(
       ['implement', path.join('.hivemind', d.entry),
@@ -5574,6 +5896,7 @@ function phaseRowFlip(root, n, mergeSha, check) {
       { cwd: root, prog: 'bee phase close' });
     if (r.code === 0) {
       stamped.push(d);
+      stampedDocs.push(path.join('.hivemind', d.entry));
       lines.push(`  designs: ${path.join('.hivemind', d.entry)} — ` +
         `stamped (implemented @ ${mergeSha})\n`);
     } else {
@@ -5584,6 +5907,7 @@ function phaseRowFlip(root, n, mergeSha, check) {
       const rec = phaseDesignStampOf(root, d.entry);
       if (rec !== null) {
         stamped.push({ ...d, sha: rec });
+        stampedDocs.push(path.join('.hivemind', d.entry));
         lines.push(`  designs: ${path.join('.hivemind', d.entry)} — ` +
           `recovered (implemented @ ${rec})\n`);
       } else {
@@ -5613,13 +5937,13 @@ function phaseRowFlip(root, n, mergeSha, check) {
   try {
     atomicWrite(found.file, newLines.join('\n'));
   } catch (e) {
-    return { lines,
+    return { lines, file: rel, stampedDocs,
       err: `  phase row: cannot write ${rel}: ${e.message}\n` +
         '  fix: repair the write, then re-run — the merge landed; ' +
         'the row flip is idempotent\n' };
   }
   lines.unshift(`  phase row: P${n} ${statusOld} → done (${rel})\n`);
-  return { lines, written: true };
+  return { lines, written: true, file: rel, stampedDocs };
 }
 
 function phaseClose(args) {
@@ -5658,8 +5982,17 @@ function phaseClose(args) {
   }
   const branchSha = phaseGit(root, ['rev-parse', '--short', branch])
     .stdout.trim();
-  const found = phaseFindPlan(root, n);
-  if (found.err) return { code: 1, out: out.join(''), err: found.err };
+  let found = phaseFindPlan(root, n);
+  if (found.err !== undefined) {
+    // a plan written during the phase may live only on the phase
+    // branch — it reaches main with the close merge. Look in the
+    // branch tree before refusing.
+    const fromBranch = phaseBranchPlan(root, branch, n);
+    if (fromBranch === null) {
+      return { code: 1, out: out.join(''), err: found.err };
+    }
+    found = fromBranch;
+  }
   const slug = path.basename(found.plan, '.md');
   out.push(`plan: ${slug}\n`);
   const suite = (found.header.suite || '').trim();
@@ -5799,13 +6132,59 @@ function phaseClose(args) {
     ? `2 · merge · already merged (no merge commit) · ${mergeSha}\n`
     : `2 · merge · --no-ff ${branch} → main · ${mergeSha}\n`);
 
-  // step 2 tail — the phase-row flip + design stamps (mechanical;
-  // missing rows, already-done rows, and design refusals are
-  // informational — only a failed row write fails the close)
+  // step 2 tail — the phase-row flip + design stamps + the tail
+  // commit (mechanical; missing rows, already-done rows, and
+  // design refusals are informational — only a failed row write
+  // or a failed tail commit fails the close)
   const flip = phaseRowFlip(root, n, mergeSha, false);
   out.push(...flip.lines);
   if (flip.err !== undefined) {
     out.push(flip.err);
+    return { code: 1, out: out.join(''), err: '' };
+  }
+
+  // step 2 tail, part 2 — commit the mechanical tail (IN-007 fix):
+  // the row flip plus any TRACKED stamp writes land in ONE commit
+  // BEFORE the push (step 6), so a 0-exit close is a complete
+  // close — the operator's "commit the row" step is gone. Docs the
+  // sweep left untracked (local-fluid) are never force-added: the
+  // row annotation carries the stamp info, the doc's own machine
+  // block is local. Re-runs after completion stage nothing — the
+  // staged-diff guard skips the commit (idempotence).
+  const tailPaths = [];
+  if (flip.file !== undefined) tailPaths.push(flip.file);
+  for (const doc of flip.stampedDocs) {
+    if (phaseGit(root, ['ls-files', '--error-unmatch', '--', doc])
+        .status === 0) {
+      tailPaths.push(doc);
+    }
+  }
+  let tailFail = null;
+  for (const p of tailPaths) {
+    const a = phaseGit(root, ['add', '--', p]);
+    if (a.status !== 0) {
+      tailFail = `cannot stage ${p}: ` +
+        `${firstOutputLine(a) || `git exit ${a.status}`}`;
+      break;
+    }
+  }
+  if (tailFail === null &&
+      phaseGit(root, ['diff', '--cached', '--quiet']).status !== 0) {
+    const c = phaseGit(root, ['commit', '-m',
+      `P${n} row: done, designs stamped at close`]);
+    if (c.status !== 0) {
+      tailFail = firstOutputLine(c) || `git exit ${c.status}`;
+    } else {
+      out.push(`  tail: committed 'P${n} row: done, designs stamped at ` +
+        `close'\n`);
+    }
+  } else if (tailFail === null) {
+    out.push('  tail: nothing staged — commit skipped\n');
+  }
+  if (tailFail !== null) {
+    out.push(`  tail: FAIL · ${tailFail}\n`);
+    out.push('  fix: the merge landed and the row is written — stage ' +
+      'and commit the tail by hand, then re-run to finish\n');
     return { code: 1, out: out.join(''), err: '' };
   }
 
@@ -5866,9 +6245,7 @@ function phaseClose(args) {
     }
     out.push('6 · push · origin main · pushed\n');
   }
-  out.push(flip.written
-    ? 'next: commit the phase-row flip\n'
-    : 'next: bee phase list shows what remains\n');
+  out.push('next: bee phase list shows what remains\n');
   return { code: 0, out: out.join(''), err: '' };
 }
 
