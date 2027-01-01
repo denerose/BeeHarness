@@ -160,7 +160,7 @@ addressee: po
 origin: power-planner
 ref: -
 text: From PP — SHIPPED-TEXT DEFECT (design note: designs/2027-01-01-pp-adr-routing.md; keeper-ruled model, drafted fixes, not landed): the kit TEACHES consumer projects to write ADRs for every decision — bee-brainstorm step 4 says 'every decision worth remembering gets an ADR', the seeded glossary ships an ADR entry as the decision home, bee-hindsight lists ADRs as standard inputs. The consumer never-get-ADR-writing decision was never propagated to these surfaces (the shipping test failed on itself; observed live in farm-sanctuary-sim — its planner writes many wordy ADRs where doc/README updates belong). Fixes drafted in the note: brainstorm step 4 rewritten to decision-routing-by-weight (land it in the doc it changes; a dated record only for rare hard-to-reverse calls); glossary ADR term dropped or reshaped; hindsight inputs reworded. Shipped-law text = sign-off flow applies. Also: add ADR to the boundary grep patterns so the sweep catches this class. Sizing: small text edits, but they change a core skill's step — your call whether it rides P9 or lands as its own gated bit; the note carries everything.
-state: open
+state: taken
 opened: 2027-01-01T19:45:55+11:00
-taken: -
+taken: 2027-01-01T19:46:37+11:00
 done: -
