@@ -73,6 +73,7 @@ task-2: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind
 task-3: done 2027-01-01T15:50:42+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task3-verify-r1.md
 task-4: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task4-verify-r1.md
 task-6: done 2027-01-01T16:13:41+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task6-verify-r1.md
+task-5: done 2027-01-01T16:25:52+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p9-keeper-secretary-task5-verify-r1.md
 -->
 
 ## Task 1: keeper-origin class — pinned in every inbox view
@@ -462,9 +463,9 @@ test('candidate detection: resolved park + done phase', () => {
 });
 ```
 
-- [ ] Step: implement `report review` + the config stamp field (read-modify-write; announce).
-- [ ] Step: run `node --test tests/bee-report-review.test.mjs` — all pass.
-- [ ] Commit: `add bee report review walk with stamp and stale flags`
+- [x] Step: implement `report review` + the config stamp field (read-modify-write; announce).
+- [x] Step: run `node --test tests/bee-report-review.test.mjs` — all pass.
+- [x] Commit: `add bee report review walk with stamp and stale flags`
 
 ## Task 6: status becomes a derived view — single writer, law follows
 
