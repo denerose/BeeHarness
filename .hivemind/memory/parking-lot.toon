@@ -114,7 +114,8 @@ context: keeper direction (2026-11-01): after P8, the role starts NEW session me
 unpark-when: with the post-P8 session start or the keeper's word.
 origin: pp
 opened: -
-resolved: -
+resolved: 2027-01-01T14:01:41+11:00
+how: Sweep run 2027-01-01 with P8 closed: session memory archived and replaced with a fresh file carrying open threads; durable content already lived in the stores, ADRs, role files, designs, and phase rows.
 
 id: PL-002
 item: memory tooling specifics
