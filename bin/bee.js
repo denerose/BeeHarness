@@ -910,7 +910,11 @@ function cmdInit(rest) {
   // BEE_PROBE_PATH overrides the probe list (the test seam).
   const probePath = process.env.BEE_PROBE_PATH ||
     '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-  const probe = spawnSync('sh', ['-c', 'command -v bee'],
+  // Absolute /bin/sh: the probe PATH replaces PATH wholesale, and a
+  // probe list without a shell dir (a single-dir BEE_PROBE_PATH)
+  // must still spawn the probe — the question is bee's resolvability,
+  // never sh's.
+  const probe = spawnSync('/bin/sh', ['-c', 'command -v bee'],
     { encoding: 'utf8', env: { ...process.env, PATH: probePath } });
   const pathNote = probe.status === 0 ? '' :
     `bee init: note — 'bee' is not on PATH for non-login shells (the ` +

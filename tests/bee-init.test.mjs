@@ -409,6 +409,10 @@ test('adoption doc: init is the only sync command, central roles', () => {
   assert.match(adoption, /template-overrides :: design/);
   assert.match(adoption, /commit -/);
   assert.match(adoption, /never commits or pushes/);
+  // P11 task 11: the Levels section ships — L0/L1/L2 semantics and
+  // the pure read are user-facing law, not implementation detail
+  assert.match(adoption, /## Levels/);
+  assert.match(adoption, /bee level/);
 });
 
 test('shipped guidance and handoff skills resolve role law through the CLI', () => {
@@ -596,4 +600,59 @@ test('failed removal: exit 1, cannot-remove error, no later writes', () => {
   assert.ok(fs.existsSync(candidate));
   assert.ok(!fs.existsSync(path.join(machine, 'registry.toon')));
   assert.ok(!fs.existsSync(path.join(repo, '.hivemind')));
+});
+
+// ---- Paseo PATH probe (P11 task 6): diagnostic only, never exit ---
+// init probes `sh -c 'command -v bee'` with a PATH a non-login
+// shell (the Paseo daemon) would see; BEE_PROBE_PATH is the test
+// seam so these never depend on machine-global PATH state.
+
+test('init PATH probe: bee on the probe PATH → no note', () => {
+  const dir = tmp();
+  const machine = tmp();
+  const sp = initSettings(dir);
+  const repo = consumerFixture(dir);
+  const probeDir = tmp();
+  const fake = path.join(probeDir, 'bee');
+  fs.writeFileSync(fake, '#!/bin/sh\nexit 0\n');
+  fs.chmodSync(fake, 0o755);
+  process.env.BEE_PROBE_PATH = probeDir;
+  let r;
+  try {
+    r = run(['init', '--settings', sp, '--machine', machine,
+      '--repo', repo]);
+  } finally {
+    delete process.env.BEE_PROBE_PATH;
+  }
+  assert.equal(r.code, 0, r.err);
+  assert.ok(!/not on PATH/.test(r.out),
+    'no PATH note when bee resolves on the probe PATH');
+});
+
+test('init PATH probe: empty probe PATH → note, exit code unchanged', () => {
+  const dir = tmp();
+  const machine = tmp();
+  const sp = initSettings(dir);
+  const repo = consumerFixture(dir);
+  const probeDir = tmp(); // empty: nothing resolves on this PATH
+  process.env.BEE_PROBE_PATH = probeDir;
+  let r;
+  try {
+    r = run(['init', '--settings', sp, '--machine', machine,
+      '--repo', repo]);
+  } finally {
+    delete process.env.BEE_PROBE_PATH;
+  }
+  // diagnostic only: the note prints, the exit code stays clean
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /'bee' is not on PATH for non-login shells/);
+  assert.match(r.out,
+    /symlink ~\/\.local\/bin\/bee into \/usr\/local\/bin/);
+});
+
+test('init PATH probe: the default daemon PATH list ships in bee.js', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'bin', 'bee.js'), 'utf8');
+  assert.match(src,
+    /\/usr\/local\/sbin:\/usr\/local\/bin:\/usr\/sbin:\/usr\/bin:\/sbin:\/bin/,
+    'the fixed daemon PATH (the real-world probe case) is the shipped default');
 });
