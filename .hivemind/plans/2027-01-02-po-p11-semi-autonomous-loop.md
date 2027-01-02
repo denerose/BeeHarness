@@ -85,6 +85,11 @@ checks:
     expect: exit 0
     files: [docs/adoption.md]
 suite: node --test tests/*.test.mjs
+task-1: done 2027-01-02T22:25:25+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task1-verify-r2.md
+task-2: done 2027-01-02T22:34:12+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task2-verify-r2.md
+task-3: done 2027-01-02T22:42:32+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task3-verify-r2.md
+task-4: done 2027-01-02T22:45:09+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task4-verify-r2.md
+task-5: done 2027-01-02T23:02:08+11:00 by bee record: /home/saphron/BeeHarness-task-inbox-lifecycle/.hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task5-verify-r1.md
 -->
 
 Corpus context (scripts/plan-census.sh over `.hivemind/plans` + `.hivemind/logbook`):
@@ -114,7 +119,7 @@ both.
 **Provides:** `bee inbox take <id>`; `bee inbox edit <id> --text
 <text>`; `bee inbox list --for <role>` writes nothing (pure read)
 
-- [ ] Step: spike — read the current `--for` implementation in
+- [x] Step: spike — read the current `--for` implementation in
   `inboxList` (~1848; the marking writes `it.state = 'taken'` AND
   `it.taken = <stamp>` at ~1909) and the `taken`/`state` fields in
   `INBOX_FIELDS`. Confirm the state machine: `state: open → taken →
@@ -122,7 +127,7 @@ both.
   `open` and `done` are read), and old stores carry `state: taken`
   items. `take` (below) must set BOTH the field and `state: 'taken'`,
   preserving the documented machine.
-- [ ] Step: make `list --for` a pure read — remove the taken-marking
+- [x] Step: make `list --for` a pure read — remove the taken-marking
   side effect entirely (the state+field write at ~1909). The `taken`
   field STAYS in `INBOX_FIELDS` and on items (old stores carry it;
   `take` writes it — step below). Update the now-false `--for` usage
@@ -130,17 +135,17 @@ both.
   open items taken (no claim command this phase)") to the new truth,
   e.g. `--for <addressee>  filter by addressee; a pure read (claim
   with bee inbox take <id>)`.
-- [ ] Step: add `bee inbox take <id>` — sets `taken: <ISO date>` on
+- [x] Step: add `bee inbox take <id>` — sets `taken: <ISO date>` on
   an `open` item; error on unknown id, on already-done, on
   already-taken (message names who holds it by date, not by role —
   the store has no role on `taken`). Usage line added to the inbox
   usage block.
-- [ ] Step: add `bee inbox edit <id> --text <text>` — allowed ONLY on
+- [x] Step: add `bee inbox edit <id> --text <text>` — allowed ONLY on
   an `open` item with `taken: -` (unread): updates `text`, bumps
   `opened` date. Error messages: done item → `edit: <id> is done —
   closed items do not edit`; taken item → `edit: <id> is taken
   (<date>) — resolve or re-file instead`.
-- [ ] Step: tests in `tests/bee-inbox.test.mjs` — minimum 6 new:
+- [x] Step: tests in `tests/bee-inbox.test.mjs` — minimum 6 new:
   (a) `--for` read leaves `taken: -` and the store byte-identical;
   (b) `take` sets the date AND `state: taken`, and is
   idempotent-error on second take;
@@ -151,9 +156,11 @@ both.
   (~line 261) becomes the pure-read assertion (a); "list --for
   --check withholds the stamp" (~line 277) asserts `--check` writes
   nothing and take does the stamping.
-- [ ] Step: run `node --test tests/bee-inbox.test.mjs` — all green;
+- [x] Step: run `node --test tests/bee-inbox.test.mjs` — all green;
   then full suite `npm test` — all green.
-- [ ] Commit: `inbox: pure-read --for, add take and edit`
+- [x] Commit: `inbox: pure-read --for, add take and edit`
+
+Task 1 notes: post-fix re-review WAIVED — fixes are the reviewer's own suggested one-liners applied near-verbatim (take/edit message completion, state-open guard); fix-round verify r2 re-ran the suite the reviewer probed (445/445). Also dropped one bogus r1-adjacent verify entry written from the wrong worktree (main checkout cwd slip), replaced by r2.
 
 ## Task 2: relay form — `bee inbox relay`
 
@@ -164,7 +171,7 @@ both.
 <phase> [--note <one line>]` — the enforced content-not-instructions
 form
 
-- [ ] Step: add the `relay` subcommand to `cmdInbox`. It composes the
+- [x] Step: add the `relay` subcommand to `cmdInbox`. It composes the
   item text mechanically — the sender cannot inject gates, timing,
   or recipient state because the form is built from exactly three
   parts:
@@ -177,15 +184,17 @@ form
   nonexistent record exits nonzero: `relay: no such record <path>`.
   `--row` defaults to `-`. Nothing else is accepted: no positional
   free text beyond the note flag.
-- [ ] Step: usage block gains `bee inbox relay <addressee>
+- [x] Step: usage block gains `bee inbox relay <addressee>
   <record-path> [--row <phase>] [--note <line>] — content, never
   instructions: what, path, row`.
-- [ ] Step: tests (≥ 3): relay composes the exact three-part text;
+- [x] Step: tests (≥ 3): relay composes the exact three-part text;
   nonexistent record → exit nonzero; relay item shows in
   `list --for <addressee>` and is closable with `done --note
   <record>` (the resolver-closes flow).
-- [ ] Step: `node --test tests/bee-inbox.test.mjs` green; full suite green.
-- [ ] Commit: `inbox: relay subcommand with enforced form`
+- [x] Step: `node --test tests/bee-inbox.test.mjs` green; full suite green.
+- [x] Commit: `inbox: relay subcommand with enforced form`
+
+Task 2 notes: review r1 CHANGES-REQUESTED with one should-fix (unguarded storePathOf leaked an undefined error outside a repo) — fixed with the reviewer's own suggested two-liner + a regression test; fix-round verify r2 re-ran the suite; post-fix re-review WAIVED per the near-verbatim rule.
 
 ## Task 3: `bee level` — read and validate only
 
@@ -196,7 +205,7 @@ next to the other commands at ~131–184), create
 **Provides:** `bee level` / `bee level [--repo <dir>]` — prints and
 validates the repo's level; no write command exists anywhere
 
-- [ ] Step: `cmdLevel` reads `.hivemind/config.toon` via the existing
+- [x] Step: `cmdLevel` reads `.hivemind/config.toon` via the existing
   `readConsumerOverrides` (~3322; already returns `{ level, gates }`
   with `{ err }` on bad config). Output:
   `bee level: <LEVEL> · gates: <gate list> · repo <root>`.
@@ -206,9 +215,9 @@ validates the repo's level; no write command exists anywhere
   exit 1: `bee level: no config at <path> — run bee init`. A valid
   read exits 0. `--repo <dir>` selects the repo (same seam as
   `--repo` elsewhere); default cwd.
-- [ ] Step: dispatch in `run()` and a `bee level` line in the main
+- [x] Step: dispatch in `run()` and a `bee level` line in the main
   usage text (~82 area).
-- [ ] Step: tests in `tests/bee-level.test.mjs` (≥ 4): valid L0 read
+- [x] Step: tests in `tests/bee-level.test.mjs` (≥ 4): valid L0 read
   (this repo's own config via `--repo` fixture copy); L1/L2 accepted;
   invalid level → exit 1 with the fix-it line; missing config →
   exit 1. Plus the negative-existence test: grep the `cmdLevel`
@@ -218,8 +227,10 @@ validates the repo's level; no write command exists anywhere
   by the design — "scaffolded by init once" — and is not `bee
   level`'s; the invariant under test is that the level COMMAND
   never writes.)
-- [ ] Step: `node --test tests/bee-level.test.mjs` green; full suite green.
-- [ ] Commit: `add read-only bee level command`
+- [x] Step: `node --test tests/bee-level.test.mjs` green; full suite green.
+- [x] Commit: `add read-only bee level command`
+
+Task 3 notes: review r1 CHANGES-REQUESTED — must-fix usage-line placement (level line split the worktree stanza; moved below it) + 5 cheap items (double-prefix stripped; cmdLevel moved below readConsumerOverrides so the doc comment reattaches; write-helper regex extended; fixture-copy nit waived — equivalent coverage). Worktree-cwd semantics (reads the main checkout's config — repo-level dial, keeper hand-edits main) recorded as intended here rather than changed. Fix-round verify r2 in the worktree; re-review WAIVED per the near-verbatim rule.
 
 ## Task 4: `bee dispatch` — the model allow-list
 
@@ -229,7 +240,7 @@ validates the repo's level; no write command exists anywhere
 **Provides:** `bee dispatch <task-type>`, `bee dispatch list`,
 `bee dispatch check`; the DISPATCHES table constant later tasks cite
 
-- [ ] Step: constant table (verbatim from the dispatch design —
+- [x] Step: constant table (verbatim from the dispatch design —
   primary, thinking option, backup; backup provider differs from
   primary; backup used once, only on primary unavailability):
   ```js path=bin/bee.js
@@ -248,7 +259,7 @@ validates the repo's level; no write command exists anywhere
                    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
   };
   ```
-- [ ] Step: `bee dispatch <task-type>` prints
+- [x] Step: `bee dispatch <task-type>` prints
   `bee dispatch: <type> · model <primary> · thinking <t> · backup
   <backup> (once, only on primary unavailability)`; unknown type →
   exit 1 listing the six valid types. `bee dispatch list` prints all
@@ -257,18 +268,18 @@ validates the repo's level; no write command exists anywhere
   provider prefix differs from primary's) and prints
   `bee dispatch: check — 6 type(s) ok` exit 0; any failure names the
   type and exits 1.
-- [ ] Step: classify the Paseo spawn credit error for callers:
+- [x] Step: classify the Paseo spawn credit error for callers:
   export a helper `isCreditExhausted(errText)` — true when the text
   matches `/out of credit|insufficient (credit|quota)|402/i` — so
   the loop skills' retry rule (task 8) has one deterministic test.
-- [ ] Step: tests (≥ 4): each subcommand's exact output shape; unknown
+- [x] Step: tests (≥ 4): each subcommand's exact output shape; unknown
   type exits 1; `check` passes on the shipped table; a corrupted
   table (test mutates nothing — instead assert `check` logic via a
   second fixture table if the function takes one, else skip; the
   shipped table passing IS the contract) ; `isCreditExhausted`
   matches the three shapes and rejects ordinary failures.
-- [ ] Step: `node --test tests/bee-dispatch.test.mjs` green; full suite green.
-- [ ] Commit: `add bee dispatch model allowlist`
+- [x] Step: `node --test tests/bee-dispatch.test.mjs` green; full suite green.
+- [x] Commit: `add bee dispatch model allowlist`
 
 ## Task 5: `bee ping <role>` — resolution + self-identifying send
 
@@ -277,14 +288,14 @@ validates the repo's level; no write command exists anywhere
 **Depends on:** task 1 (relay items exist to point at)
 **Provides:** `bee ping <role> <inbox-id>`
 
-- [ ] Step: spike — read `docs/research/paseo-session-messaging.md`
+- [x] Step: spike — read `docs/research/paseo-session-messaging.md`
   for the exact `paseo` CLI surface installed on this machine
   (`paseo ls --json`, `send --prompt-file`, `run`, steer-by-default
   semantics). Confirm flag names against `paseo --help` output —
   the research doc is from 2026-11-01; the implementation follows
   the installed binary, and any drift is recorded in the task's
   commit message.
-- [ ] Step: `cmdPing(role, id)`: resolve the role to a peer — accept
+- [x] Step: `cmdPing(role, id)`: resolve the role to a peer — accept
   the role names (`power-planner`, `project-orchestrator`,
   `keeper-secretary`) and their Paseo labels; resolution runs
   `paseo ls --json` (spawned, parsed). Self-identification: `--from
@@ -305,14 +316,18 @@ validates the repo's level; no write command exists anywhere
   interrupt; installed paseo 0.23.3 supports `--behavior`). Print
   the send result line. `--from <role>` overrides self-
   identification (for the keeper-relayed case).
-- [ ] Step: tests (≥ 3, no live Paseo in CI): resolution failure path
+- [x] Step: tests (≥ 3, no live Paseo in CI): resolution failure path
   with a stubbed `paseo` on PATH (a fixture script that exits 1 →
   the no-session message); prompt-file composition (stub captures
   argv, test asserts the file's first line names the sender and the
   id); successful send path via the stub printing a fake send
   confirmation.
-- [ ] Step: `node --test tests/bee-ping.test.mjs` green; full suite green.
-- [ ] Commit: `add bee ping relay sender`
+- [x] Step: `node --test tests/bee-ping.test.mjs` green; full suite green.
+- [x] Commit: `add bee ping relay sender`
+
+Task 5 notes: review r1 CHANGES-REQUESTED — blocking: the no-paseo test prepended PATH instead of replacing it, so on a shell with ~/.local/bin it reached the REAL daemon and could send a real steer (fixed: PATH replaced); should-fixes all applied from the reviewer's own suggestions (--no-wait on send; closed/archived sessions filtered before first-match; separator-normalized matching so "Keeper Secretary" names resolve against the hyphenated needle — real paseo 0.23.3 has no label field, names carry roles; --machine documented in usage; self-ID resolves git toplevel; orphaned isCreditExhausted comment moved). Default machine-dir write judged acceptable per the plan's <machineDirOf()> spec. Its genuine verify record lives on the task branch (worktree .hivemind/logbook/task5-verify-r1.md) and reaches main at merge.
+
+PROCESS INCIDENT (all tasks, recorded honestly): every earlier verify record for tasks 1-5 in main was a wrong-worktree run — `--plan ../BeeHarness/...` pointed bee verify at main's tree, so even the PASS records tested main's code, not the task work. All five tasks re-verified in the worktree with the worktree-relative plan path (r1 records, committed on the task branch); main-checkout verify records deleted as false evidence. Task 4's review blocking item was this same record incident — code itself clean.
 
 ## Task 6: init detects `bee` off PATH
 
