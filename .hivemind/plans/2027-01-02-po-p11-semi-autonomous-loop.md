@@ -73,7 +73,7 @@ checks:
     expect: exit 0
     files: [skills/loop/bee-loop/SKILL.md, skills/loop/bee-plan-review/SKILL.md, skills/loop/bee-review/SKILL.md, skills/loop/bee-verify/SKILL.md, skills/skilldev/bee-skill-tester/SKILL.md, skills/thinking/bee-argue/SKILL.md]
   - id: task-9
-    cmd: grep -q "never edit the level" roles/power-planner.md && grep -q "never edit the level" roles/project-orchestrator.md && grep -q "role-gated" skills/thinking/bee-relay/SKILL.md && grep -q "bee inbox relay" roles/project-orchestrator.md
+    cmd: grep -qi "never edit the level" roles/power-planner.md && grep -qi "never edit the level" roles/project-orchestrator.md && grep -q "role-gated" skills/thinking/bee-relay/SKILL.md && grep -q "bee inbox relay" roles/project-orchestrator.md
     expect: exit 0
     files: [roles/project-orchestrator.md, roles/power-planner.md, skills/thinking/bee-relay/SKILL.md]
   - id: task-10
@@ -90,6 +90,7 @@ task-2: done 2027-01-02T22:34:12+11:00 by bee record: .hivemind/logbook/2027-01-
 task-3: done 2027-01-02T22:42:32+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task3-verify-r2.md
 task-4: done 2027-01-02T22:45:09+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task4-verify-r2.md
 task-5: done 2027-01-02T23:02:08+11:00 by bee record: /home/saphron/BeeHarness-task-inbox-lifecycle/.hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task5-verify-r1.md
+task-6: done 2027-01-02T23:04:15+11:00 by bee record: /home/saphron/BeeHarness-task-inbox-lifecycle/.hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task6-verify-r1.md
 -->
 
 Corpus context (scripts/plan-census.sh over `.hivemind/plans` + `.hivemind/logbook`):
@@ -336,7 +337,7 @@ step ~648 area), `tests/bee-init.test.mjs`
 **Depends on:** nothing
 **Provides:** the PATH-gap diagnostic
 
-- [ ] Step: on every init (both modes), check whether the `bee`
+- [x] Step: on every init (both modes), check whether the `bee`
   launcher resolves on PATH **as a non-login shell sees it**:
   spawn `sh -c 'command -v bee'` with a stripped env whose PATH is
   the probe list. The probe list is `BEE_PROBE_PATH` from the
@@ -349,15 +350,15 @@ step ~648 area), `tests/bee-init.test.mjs`
   Paseo daemon's PATH skips ~/.local/bin); fix: symlink
   ~/.local/bin/bee into /usr/local/bin, or add ~/.local/bin to the
   daemon's PATH`. Diagnostic only — never affects exit codes.
-- [ ] Step: tests (≥ 2): with `BEE_PROBE_PATH` pointing at a temp
+- [x] Step: tests (≥ 2): with `BEE_PROBE_PATH` pointing at a temp
   dir containing a fake `bee` script → no note; with
   `BEE_PROBE_PATH` pointing at an empty temp dir → note printed,
   exit code unchanged (both cases driven through the seam so the
   tests never depend on machine-global PATH state; a separate
   grep asserts the default constant list is present in the
   source).
-- [ ] Step: `node --test tests/bee-init.test.mjs` green; full suite green.
-- [ ] Commit: `init detects bee off PATH for non-login shells`
+- [x] Step: `node --test tests/bee-init.test.mjs` green; full suite green.
+- [x] Commit: `init detects bee off PATH for non-login shells`
 
 ## Task 7: stop-and-ask skill + invocation lines
 
