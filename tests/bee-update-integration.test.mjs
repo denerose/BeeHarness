@@ -470,6 +470,100 @@ test('write: explicit overrides and project roles stay byte-untouched and named'
   }
 });
 
+test('write: explicit overrides survive later updates and stay active in resolution', () => {
+  // Acceptance bullet 6: an override is not merely skipped once.
+  // A LATER update (a second central version, real pull) leaves
+  // it byte-untouched and reported, the applied commit still
+  // advances, and role resolution from inside the consumer
+  // keeps returning the local bytes (active) while a central
+  // name stays central.
+  const fx = integrationFixture({ pulled: true });
+  try {
+    const roleBytes = Buffer.from('local override bytes\n');
+    const tplBytes = Buffer.from('local template override\n');
+    const { consumer } = makeConsumer(fx, { name: 'c', register: fx.h1,
+      files: {
+        'roles/keeper-secretary.md': 'local override bytes\n',
+        '.hivemind/designs/TEMPLATE.md': 'local template override\n',
+        '.hivemind/config.toon':
+          'level :: 2\n' +
+          'role-overrides :: keeper-secretary\n' +
+          'template-overrides :: design\n',
+      } });
+
+    // first update: the override is excluded, nothing is pending,
+    // and the applied commit advances h1 → h2
+    const r1 = beeUpdate(fx.harness, argsFor(fx));
+    assert.equal(r1.status, 0, r1.stderr);
+    assert.match(r1.stdout, new RegExp(
+      `bee update: ${consumer} — current · applied ${short(fx.h1)} · ` +
+      `central ${short(fx.h2)}`));
+    assert.match(r1.stdout,
+      /override roles\/keeper-secretary\.md — explicit config, untouched/);
+    assert.match(r1.stdout, new RegExp(
+      'override \.hivemind/designs/TEMPLATE\.md — ' +
+      'explicit config, untouched'));
+    assert.deepEqual(read(consumer, 'roles/keeper-secretary.md'), roleBytes);
+    assert.deepEqual(read(consumer, '.hivemind/designs/TEMPLATE.md'), tplBytes);
+    assert.ok(entryLines(fx).some((l) =>
+      l.startsWith(`${consumer} :: commit ${fx.h2} :: `)),
+      `advanced to h2:\n${entryLines(fx).join('\n')}`);
+
+    // a later central version: the second update really pulls it
+    // and still leaves both overrides untouched, reported, and
+    // advanced
+    fs.appendFileSync(path.join(fx.seed, 'roles', 'power-planner.md'),
+      '\n<!-- later central change -->\n');
+    commitIn(fx.seed, 'advance: later central change');
+    git(fx.seed, 'push', '--quiet', 'origin', 'main');
+    const h3 = git(fx.seed, 'rev-parse', 'HEAD').trim();
+    const r2 = beeUpdate(fx.harness, argsFor(fx));
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.match(r2.stdout, /stage A — git pull --ff-only/);
+    assert.equal(git(fx.harness, 'rev-parse', 'HEAD').trim(), h3);
+    assert.match(r2.stdout, new RegExp(
+      `bee update: ${consumer} — current · applied ${short(fx.h2)} · ` +
+      `central ${short(h3)}`));
+    assert.match(r2.stdout,
+      /override roles\/keeper-secretary\.md — explicit config, untouched/);
+    assert.match(r2.stdout, new RegExp(
+      'override \.hivemind/designs/TEMPLATE\.md — ' +
+      'explicit config, untouched'));
+    assert.deepEqual(read(consumer, 'roles/keeper-secretary.md'), roleBytes);
+    assert.deepEqual(read(consumer, '.hivemind/designs/TEMPLATE.md'), tplBytes);
+    assert.ok(entryLines(fx).some((l) =>
+      l.startsWith(`${consumer} :: commit ${h3} :: `)),
+      `advanced to h3:\n${entryLines(fx).join('\n')}`);
+
+    // still ACTIVE after both updates: resolution from inside the
+    // consumer returns the local override bytes, the list names
+    // it an override, and a non-overridden central name resolves
+    // centrally
+    const show = spawnSync(process.execPath,
+      [path.join(fx.harness, 'bin', 'bee.js'), 'role', 'show',
+        'keeper-secretary'],
+      { cwd: consumer, encoding: 'utf8' });
+    assert.equal(show.status, 0, show.stderr);
+    assert.equal(show.stdout, 'local override bytes\n');
+    const list = spawnSync(process.execPath,
+      [path.join(fx.harness, 'bin', 'bee.js'), 'role', 'list'],
+      { cwd: consumer, encoding: 'utf8' });
+    assert.equal(list.status, 0, list.stderr);
+    assert.ok(list.stdout.includes(
+      `keeper-secretary · ${path.join(consumer, 'roles',
+        'keeper-secretary.md')} · override`), list.stdout);
+    const central = spawnSync(process.execPath,
+      [path.join(fx.harness, 'bin', 'bee.js'), 'role', 'show',
+        'task-orc'],
+      { cwd: consumer, encoding: 'utf8' });
+    assert.equal(central.status, 0, central.stderr);
+    assert.equal(central.stdout, fs.readFileSync(
+      path.join(fx.harness, 'roles', 'task-orc.md'), 'utf8'));
+  } finally {
+    clean(fx);
+  }
+});
+
 test('write: shallow central history names shallow as the review cause', () => {
   const fx = integrationFixture({ shallow: true });
   try {
