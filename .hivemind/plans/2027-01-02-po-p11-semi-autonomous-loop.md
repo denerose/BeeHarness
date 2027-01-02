@@ -1,10 +1,10 @@
 # Plan: P11 — semi-autonomous loop build (relay, levels, stop-and-ask, dispatch, handoffs retired)
 
 **Date:** 2027-01-02
-**Design doc:** `.hivemind/designs/2026-11-01-pp-automation-levels.md` (amended 2027-01-02) · `.hivemind/designs/2027-01-02-pp-read-only-boundary.md` §4/§6b/§7 · `.hivemind/designs/2027-01-02-harness-dispatch-policy.md` · `.hivemind/designs/2027-01-02-handoffs-retired.md`
+**Design doc:** `.hivemind/designs/2026-11-01-pp-automation-levels.md` (amended 2027-01-02) · `.hivemind/designs/2027-01-02-pp-read-only-boundary.md` §1/§4/§6b/§7 · `.hivemind/designs/2027-01-02-harness-dispatch-policy.md` · `.hivemind/designs/2027-01-02-handoffs-retired.md`
 **Validation level:** phase (every task runs the full suite; merge = phase close as usual)
 **Detail:** full for law text, CLI strings, tables, and new-file content (subagents implement cold); shape-only for large `bin/bee.js` functions, each with a named spike step — the implementer works in-repo with the named existing functions as patterns (`cmdInbox` router, `cmdRole`, `cmdPhase` dispatchers) and the review gate checks the result.
-**Reviewed:** PENDING
+**Reviewed:** bee-plan-review passed 2027-01-02 (two cold dispatches: round 1 found 4 must-fix + 8 should-fix, all fixed; round 2 re-verified all 11 fixes and filed 3 should-fixes, fixed in this pass; verdict PASS). The one standing mechanical finding (bee-review SKILL.md:53) is waived below with a recorded reason.
 
 **Mechanical waiver (recorded):** plan-checks flags `currently
 running…` in `skills/loop/bee-review/SKILL.md:53`. That string is
@@ -335,8 +335,12 @@ step ~648 area), `tests/bee-init.test.mjs`
   ~/.local/bin/bee into /usr/local/bin, or add ~/.local/bin to the
   daemon's PATH`. Diagnostic only — never affects exit codes.
 - [ ] Step: tests (≥ 2): with `BEE_PROBE_PATH` pointing at a temp
-  dir containing a fake `bee` script → no note; probe list without
-  `bee` (default) → note printed, exit code unchanged.
+  dir containing a fake `bee` script → no note; with
+  `BEE_PROBE_PATH` pointing at an empty temp dir → note printed,
+  exit code unchanged (both cases driven through the seam so the
+  tests never depend on machine-global PATH state; a separate
+  grep asserts the default constant list is present in the
+  source).
 - [ ] Step: `node --test tests/bee-init.test.mjs` green; full suite green.
 - [ ] Commit: `init detects bee off PATH for non-login shells`
 
@@ -468,8 +472,9 @@ named steps of each loop skill
   ```markdown path=skills/thinking/bee-relay/SKILL.md
   ## Relay form is enforced (2027-01-02)
 
-  The INBOX RELAY ITEM — the agent-to-agent L1 relay, not the
-  keeper-passed relay block above — is one line, the durable
+  The INBOX RELAY ITEM — the agent-to-agent L1 relay, not a relay
+  block at all (neither the gated nor the ambient form of the
+  contract above) — is one line, the durable
   record's path, and the row that links it — no gates, no timing,
   no description of the recipient, no scope text. An item is read
   at an unknown time, so anything time-dependent in it is false
@@ -561,10 +566,12 @@ collisions by sequencing after it)
   file's Continuity section; printed on demand. Keep entries short;
   house TOON-adjacent format as the file already uses.
 - [ ] Step: boundary design — the §1 ("Own continuity surfaces stay
-  writable") `.pi/handoff-power-planner.md` entry is replaced by the
-  session memory file (one-line edit in that PP-writes-freely list;
-  the design's §4 Target bullet's "PP's continuity files" phrasing
-  needs no edit — it names no file).
+  writable") `.pi/handoff-power-planner.md` clause is dropped —
+  session memory already names itself there — leaving session
+  memory as PP's one continuity surface. Also adjust §4's
+  foundations bullet ("the two continuity files" counts the retired
+  handoff pair) to "PP's continuity file" so the live design stays
+  internally consistent with the amended §1.
 - [ ] Step: delete the old handoff files on disk (`.pi/handoff-*.md`)
   — each role deletes its own; po deletes both if present (the PP
   one is unowned since PP's session ended). They are gitignored;
