@@ -14,8 +14,9 @@ or context running short (handoff).
 
 ## Core rules
 
-- **Wake.** Announce the role you are working (its role file names
-  you and your mandate). Then read, in order: your session memory
+- **Wake.** Announce the role you are working — `bee role show
+  <name>` reads the role file that names you and your mandate.
+  Then read, in order: your session memory
   (`.hivemind/sessions/<role>.md`, if the role keeps one), the
   status surface, the inbox items addressed to you, your row in the
   phase list. Work from the surfaces — never from remembered
@@ -43,4 +44,6 @@ or context running short (handoff).
   handoff, relay, status surface, ambient pickup).
 - `skills/thinking/bee-handoff/SKILL.md` and
   `skills/thinking/bee-pickup-handoff/SKILL.md` — the handoff pair.
-- `roles/` — the role files; your mandate and attributes live there.
+- `roles/` — resolved through the CLI, never a consumer copy:
+  `bee role list` lists the role files; `bee role show <name>`
+  reads one — your mandate and attributes live there.

@@ -68,12 +68,17 @@ test('bare design = status (content first)', () => {
 });
 
 // AXI 5 — definitive empty state (absent designs dir, BEE_DESIGN_DIR
-// seam — the script's documented seam).
+// seam — the script's documented seam). P12 task 7: the next step
+// points at bee design new and the resolved template — never a
+// copy instruction for a local TEMPLATE the consumer no longer has.
 test('status over an empty temp dir → 0 designs + next step', () => {
   const r = inDesignDir(path.join(tmpDir(), 'absent'), ['status']);
   assert.equal(r.code, 0);
   assert.ok(r.out.startsWith('0 designs'));
-  assert.match(r.out, /next: copy .*TEMPLATE\.md/);
+  assert.match(r.out,
+    /next: bee design new "<title>" starts one from the resolved template/);
+  assert.ok(!r.out.includes('TEMPLATE.md'),
+    'must not point at a local TEMPLATE copy');
 });
 
 test('status lists state + drift flags', () => {
@@ -208,6 +213,22 @@ test('unknown subcommand → exit 1 + usage', () => {
   assert.equal(r.code, 1);
   assert.match(r.err, /unknown subcommand 'bogus'/);
   assert.match(r.err, /usage:/);
+});
+
+// P12 task 7 — wrong-location guidance: a doc outside the designs
+// dir refuses with the bee design new pointer, not a copy-a-local-
+// TEMPLATE fix for a template new consumers no longer have.
+test('wrong-location refusal points at bee design new, not a TEMPLATE copy', () => {
+  const { dir, designs } = tmpGitRepo();
+  fs.writeFileSync(path.join(dir, 'not-a-design.md'), 'x');
+  const r = inDesignDir(designs,
+    ['pick-up', 'not-a-design.md', '--phase', '4'], dir);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /not a design doc: not-a-design\.md/);
+  assert.match(r.err,
+    /bee design new "<title>" starts one from the resolved template/);
+  assert.ok(!r.err.includes('copy TEMPLATE'),
+    'must not tell the consumer to copy a local TEMPLATE');
 });
 
 test('new keeps $-sequences in titles literal (review r1 SF1 regression)', () => {

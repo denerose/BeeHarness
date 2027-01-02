@@ -107,7 +107,7 @@ resolve_doc() { # resolve_doc <arg>
   DOC_ABS=$dir/$(basename "$DOC_ABS")
   [[ $DOC_ABS == "$DESIGNS_DIR"/*.md ]] \
     || refuse "not a design doc: $p" \
-      "design docs live under ${DESIGNS_DIR#"$REPO_ROOT"/}; copy TEMPLATE.md to start one"
+      "design docs live under ${DESIGNS_DIR#"$REPO_ROOT"/}; bee design new \"<title>\" starts one from the resolved template"
   DOC_REL=${DOC_ABS#"$REPO_ROOT"/}
 }
 
@@ -365,7 +365,7 @@ cmd_status() {
   done
   if [[ $n -eq 0 ]]; then
     echo "0 designs"
-    echo "next: copy ${DESIGNS_DIR#"$REPO_ROOT"/}/TEMPLATE.md to start one"
+    echo "next: bee design new \"<title>\" starts one from the resolved template"
     return 0
   fi
   echo "$n designs · $drifting drift"

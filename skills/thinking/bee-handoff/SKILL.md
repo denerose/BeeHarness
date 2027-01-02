@@ -27,8 +27,9 @@ One file per role, named for the role:
 `git rev-parse --show-toplevel`). The role is whoever this session
 runs as — read it from the session memory or the role file, never
 guess it from the work's shape — and read the role file before
-writing: where it pins the handoff's path or adds sections, the
-role file wins.
+writing, with `bee role show <role>` (role law resolves through
+the CLI, never an assumed copy in the repo): where it pins the
+handoff's path or adds sections, the role file wins.
 
 If a previous handoff exists, read it whole before writing: keep
 what still matters, update what changed, drop what closed — when
@@ -67,8 +68,10 @@ order.
    half-finished.
 3. **Boot sequence** — what the successor reads, in order: this
    handoff, then the memory and status surfaces the repo's rules
-   name, then the rules files themselves (root rules, role files,
-   glossary). A cold reader follows this list and nothing else.
+   name, then the rules files themselves: the root rules file and
+   the glossary (repo-local), and the role file — read with `bee
+   role show <role>`, resolved through the CLI, never an assumed
+   repo copy. A cold reader follows this list and nothing else.
 4. **Environment notes** — anything non-obvious about the setup:
    odd tool behavior, flags that matter, work the repo shows that
    the conversation never mentioned. Nothing to say means say
@@ -97,7 +100,8 @@ Two steps end the ritual, in order:
 
 ## Judgment kept
 
-Locating the file and checking repo state are named inline
+Locating the file, checking repo state, and reading the role file
+(`bee role show`) are named inline
 commands; the judgment this skill keeps is everything between
 them: what to keep, update, or drop from the old handoff; how
 much session becomes brief; what earns a line in environment
