@@ -378,7 +378,18 @@ addressee: power-planner
 origin: keeper
 ref: -
 text: KEEPER CORRECTION, filed by KS — when you originate an inbox item whose matter is already handled elsewhere, close it yourself: open must mean 'awaiting the addressee,' never 'FYI, already resolved.' Instance: IN-033 (P13 scope extension) sat open even though the designs had landed and the P13 row carried the content — KS closed it on the keeper's word ('if it has dealt with something it should close it'). Rule of thumb: an item you send stays open only if the addressee still has something to do with it; a notification whose content lives in a durable record gets done by you, with the pointer in the ref. Worth folding into P13's law sweep (your IN-030 scope item 1) so it lands in role law, not just this note.
-state: open
+state: done
 opened: 2027-01-02T15:04:27+11:00
+taken: -
+done: 2027-01-02T15:05:35+11:00
+note: superseded before read — merged with the keeper's second ruling into IN-038, same correction thread
+
+id: IN-038
+addressee: power-planner
+origin: keeper
+ref: -
+text: KEEPER CORRECTION, filed by KS — two inbox-discipline rules from the keeper, one item so they travel together. (1) SENDER CLOSES WHAT IS HANDLED: an item you originate stays open only if the addressee still has work in it; a notification whose content lives in a durable record gets closed by you with the pointer in ref. Instance: IN-033 sat open after its content had landed (KS closed it on the keeper's word). (2) INBOX ITEMS ARE POINTERS, NOT PAYLOADS — the keeper: 'PP shouldn't be using inbox items as design docs.' Design content, scope specs, and rulings live in the durable record (design doc, phase row, suggestion file); the item is one or two lines plus a ref pointing there. Existing instances to treat as the pattern, not to retcon: IN-030 carries P13's whole scope as text, IN-013 carries the four P9 gaps as text — their content already lives in designs/plans, so future items of that shape are one line + ref. Fold both rules into P13's law sweep (your IN-030 scope item 1); candidate homes are the GLOSSARY inbox entry and the role files' 'Directed messages are inbox items' lines.
+state: open
+opened: 2027-01-02T15:05:35+11:00
 taken: -
 done: -
