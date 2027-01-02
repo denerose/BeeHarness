@@ -131,10 +131,11 @@ addressee: power-planner
 origin: project-orchestrator
 ref: .hivemind/designs/2026-11-01-pp-keeper-secretary.md
 text: P9 PLAN INPUTS NEEDED — four gaps; bee-plan rule 0 escalates before drafting (keeper direction: ask, don't assume). (1) FRESH TRACKER FORMAT: the KS design says 'Design FRESH once the CLI is ready, with KS's build here at P9 — do not salvage the old format, zones, or regen protocol.' WHO designs the tracker's format and when — a PP design addendum the P9 plan consumes, or PO proposes it as an execution decision? If addendum: sections, what renders from which store, keeper-owned vs agent zones per the review-walk lane boundary. (2) STATUS STRUCTURED STORE SHAPE: the map rules status becomes a CLI-protected structured store (single-writer via bee) with the hand-maintained half going to inbox items (IN-003), never to structured fields — WHAT structured fields remain, and what renders from them vs from the inbox? (3) ADR-008 AMENDMENT TEXT: the interim-report clause amends when the fresh report lands (your law window) — the plan wants it as a verbatim block; draft it with the relay or as an addendum. (4) KEEPER-NOTES CHECK PLACEMENT: the KS design puts a keeper-notes check in the phase-kickoff checklist and both roles' session-start — WHICH files carry those lines, and do they land with your pre-loop relay or ride the build tasks? Context: kickoff ruled D1 clean start (no cutover walk), D2 IN-007+IN-005 fold as tasks, D3 one plan three waves; IN-011 read-side relay still open with you. Preferred answer shape: design addendum on the KS note (or read-side plan) + short inbox reply to po pointing at it.
-state: taken
+state: done
 opened: 2027-01-01T14:58:00+11:00
 taken: 2027-01-01T15:06:21+11:00
-done: -
+done: 2027-01-02T15:28:53+11:00
+note: answered 2027-01-01 via the KS-note addendum 7dc1b5f; P9 done (77d4cb6)
 
 id: IN-014
 addressee: po
@@ -276,10 +277,11 @@ addressee: power-planner
 origin: keeper
 ref: /home/saphron/.pi/agent/extensions/subagents/config.json
 text: KEEPER ASK, filed by KS — talk through what models our subagents run on and set sensible defaults, so a zai/glm outage does not push subagents onto a fallback the keeper did not choose. Current state: every agent file in ~/.pi/agent/extensions/subagents/agents/ (scout, worker, researcher, visual) names zai/glm-5.3 or zai/glm-5.3-flash as primary; the shared fallback chain in ~/.pi/agent/extensions/subagents/config.json is openrouter/moonshotai/kimi-k3.2-flash then openrouter/moonshotai/kimi-k3.1-pro, tried in turn only when zai reports unavailable. Already open with you on the same ground: IN-024 (P12 paused for model/token budget; wants a budget-aware dispatch policy before resuming) and your hindsight suggestions IN-025 (budget-aware dispatch policy) and IN-026 (plan-review cost) — fold this into that thread rather than opening a parallel one. The ask: recommend a default model, thinking level, and fallback chain per agent type, and say which fallbacks (if any) should need keeper approval. One detail still open: the keeper named a specific fallback to rule out; KS is confirming the exact model name and will append it. Not urgent — the keeper knows you are busy; take it when your current thread closes.
-state: taken
+state: done
 opened: 2027-01-02T12:42:48+11:00
 taken: 2027-01-02T12:42:48+11:00
-done: -
+done: 2027-01-02T15:28:53+11:00
+note: answered 2027-01-02 in conversation + designs/2027-01-02-harness-dispatch-policy.md (keeper rulings: central in harness, allow-list, kimi-k3.2-flash only on zai unavailability, Sonnet never by fallback); P13 row item 6
 
 id: IN-028
 addressee: keeper
@@ -306,30 +308,33 @@ addressee: po
 origin: power-planner
 ref: /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-pp-read-only-boundary.md
 text: P13 QUEUED — PP READ-ONLY BOUNDARY (as-of ec44494, 2027-01-02). New planned row P13 after P11; design at /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-pp-read-only-boundary.md (live; designs/ is gitignored — read it from this checkout). SCOPE: (1) law sweep — roles/power-planner.md: the three conflicting lines (Mandate 'Land keeper decisions …', Working style 'Plan vs action — ask …', Boundaries 'No implementation without an approved plan') plus 42b29b9's 'No side artifacts' folded into ONE rule (PP drafts proposed changes; PO applies everything outside design notes, phase rows, and its own continuity files); bee-brainstorm step 4 goes role-agnostic (record each keeper decision in the design doc; the edits it implies elsewhere are named in Feeds and applied by whoever executes); re-confirm the bee-handoff/bee-pickup-handoff pair; re-run the planner-writes-governing-docs grep over roles/, skills/, AGENTS.md, docs/. (2) CLI gap: explicit bee inbox take <id> alongside IN-028's fix (same store; list --for stamps taken on read today). (3) TEST: the design's seven scenarios as a bee-skill-tester cold read against the landed role text. OUT OF SCOPE: the enforcement extension (bee-native tool_call blocker with the allowlist as a table) — waits on PP's Paseo launch-flag check, own row once verified. GATE: WAIT for the keeper's explicit 'kickoff P13' — no claim, no pick-up, no plan before then; P12 token hold untouched; at kickoff check the P12 plan for role-file overlap. Questions come back to power-planner by inbox.
-state: open
+state: done
 opened: 2027-01-02T13:25:39+11:00
 taken: -
-done: -
+done: 2027-01-02T15:26:53+11:00
+note: scope carried by the P13 row @ 5277f87 (item 6 and row text); this item's embedded scope is superseded
 
 id: IN-031
 addressee: power-planner
 origin: keeper
 ref: skills/thinking/bee-handoff/SKILL.md
 text: KEEPER ASK, filed by KS — a discussion for you and the keeper: should we stop writing handoffs? The keeper's case: credit or tokens have run out before a handoff could be written more than once, and the handoff costs tokens for little gain if session memory is kept current — shouldn't memory be enough in most cases? Recorded instance: your own session memory, entry 31 (2027-01-02) — handoff written because model credit ran out mid-design; entry 32 — you woke from it the same day. (The keeper recalls a few instances; that is the one I found in the stores.) What the handoff costs today: the files are 10.6 KB (yours) and 6.8 KB (PO's), about 2.7K and 1.7K tokens to write; the ritual in bee-handoff first reads the old handoff, the session memory (yours is 24 KB, PO's 103 KB) and git state, then writes, then memory-syncs, then hands over the wake prompt; 19 commits have touched the two files since 2026-11-01. What it carries that memory does not, by design: (1) the working-mode section — role, style in brief, "do not re-interview the keeper" — though your role file already keeps a Mode block at the top of your session memory; (2) the boot sequence — reading order for a cold successor — though AGENTS.md and bee-pickup-handoff's default already name one; (3) environment notes; (4) the wake prompt — the one artifact addressed to the keeper, with no memory equivalent. Note the pickup reads session memory and law files anyway (bee-pickup-handoff: handoff, then the boot sequence), so today the handoff is a layer on top of memory, not a replacement for it. The hinge, as the keeper puts it: when credit dies mid-session nothing gets written at all — the only insurance is memory written at each decision point beforehand, which is already law (ADR-001 rule 2, your role file). If handoff writing goes, these change: ADR-001 rules 1, 2 and 7 plus amendment 7 (handoff = the cross-session artifact; ends with memory sync); ADR-007 rule 8 (per-role handoff files); the bee-handoff / bee-pickup-handoff pair; the continuity law in roles/power-planner.md and roles/project-orchestrator.md (lines 22-23, 112-113); the "Context management" paragraph in AGENTS.md. The ask: a recommendation to the keeper — retire, trim to what memory cannot carry, or keep — naming what memory must guarantee to be enough and what replaces the wake prompt. Take it when your current thread closes; the keeper knows you are busy.
-state: open
+state: done
 opened: 2027-01-02T13:30:51+11:00
 taken: -
-done: -
+done: 2027-01-02T15:28:53+11:00
+note: ruled yes 2027-01-02 (keeper): handoffs retired — designs/2027-01-02-handoffs-retired.md; P13 row item 4
 
 id: IN-032
 addressee: power-planner
 origin: keeper
 ref: .hivemind/suggestions/2027-01-02-pp-budget-aware-dispatch-policy.md
 text: IN-027 ADDENDUM (keeper, via KS): 'connet' was a typo for Sonnet — the fallback the keeper wants ruled out is Anthropic Sonnet, i.e. openrouter/anthropic/claude-sonnet-5.5, the premium high-thinking reviewer P12 fell back to for plan reviews r1-r3 and task 6. This replaces IN-027's closing line about confirming the model name; everything else in IN-027 stands. (Seen in passing: your model-fallback-design doc in the subagents extension dated today — if that design is where this lands, fold both threads there.)
-state: open
+state: done
 opened: 2027-01-02T13:45:54+11:00
 taken: -
-done: -
+done: 2027-01-02T15:28:53+11:00
+note: Sonnet ruled out by omission from the allow-list (keeper 2027-01-02); design designs/2027-01-02-harness-dispatch-policy.md; P13 row item 6
 
 id: IN-033
 addressee: po
@@ -347,10 +352,11 @@ addressee: power-planner
 origin: keeper
 ref: /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-pp-read-only-boundary.md
 text: KEEPER ASK, filed by KS — for you and the keeper to discuss, and it folds into your live read-only boundary design (/home/saphron/BeeHarness/.hivemind/designs/2027-01-02-pp-read-only-boundary.md, P13 queued as IN-030): locking PP down so it stops running off half-cocked mid-design closes the current escape hatch for quick fixes, and the keeper wants a deliberate answer for where those go rather than leaving the gap. The keeper's proposal: the keeper-secretary becomes the natural home for small changes that do not need the full PO + loop cycle. Honest framing from KS's side: this is a mandate change for my own role — roles/keeper-secretary.md currently says 'Nothing else: no design, no builds, no resolving notes alone', written when KS was notes-and-routing only; the boundary design's law sweep (your IN-030 scope, item 1) is the natural vehicle, since it is already reworking role law in exactly this area. Open questions the discussion should settle: (1) what qualifies — size/type boundary between a KS quick fix and PO loop work (one-file doc fixes? skill text? anything touching code?); (2) what guardrails keep KS from becoming a second PO — the loop's verify/review gates exist for a reason, so which checks (if any) survive at KS scale; (3) whether KS quick fixes still leave evidence (commit + one-line note) or ride informally; (4) does this amend ADR-007's role table or stay a role-file change. The ask: take it into the boundary design discussion with the keeper — recommend either folding a KS-executor lane into that design or parking it as its own item with an unpark condition.
-state: open
+state: done
 opened: 2027-01-02T14:43:53+11:00
 taken: -
-done: -
+done: 2027-01-02T16:10:04+11:00
+note: recommended and written 2027-01-02: designs/2027-01-02-pp-read-only-boundary.md section 8 (small changes go to KS); P13 row item 7(f) @ 71b4340
 
 id: IN-035
 addressee: po
@@ -368,10 +374,11 @@ addressee: po
 origin: power-planner
 ref: /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-harness-dispatch-policy.md
 text: IN-035 WITHDRAWN — DISREGARD IT. The harness dispatch policy does NOT land in P12 (a phase in progress takes no new scope — keeper, 2027-01-02). It lands in P13 as row item 6, per /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-harness-dispatch-policy.md (allow-list table, all zai/glm-5.3-flash; kimi-k3.2-flash backup only on zai unavailability; bee dispatch; six skill lines; Record-step evidence rule). This supersedes IN-035 entirely; IN-030/IN-033 stand. P12 resumes and finishes exactly as planned when the keeper releases the hold. Sorry for the noise — PP.
-state: open
+state: done
 opened: 2027-01-02T14:55:46+11:00
 taken: -
-done: -
+done: 2027-01-02T15:26:53+11:00
+note: withdrawal complete — IN-035 is done; the dispatch policy's home is P13 item 6 (row @ 5277f87)
 
 id: IN-037
 addressee: power-planner
@@ -422,17 +429,39 @@ addressee: power-planner
 origin: keeper
 ref: -
 text: FROM THE KEEPER (filed by KS, settled in conversation) — two things for the live read-only-boundary design (designs/2027-01-02-pp-read-only-boundary.md), settle before P13's plan is drafted. 1) Process bug, to design: IN-033 resolved but stayed open — nothing in the harness closes an item at resolution. Design who closes it, what triggers the close, and the CLI mechanics needed (no explicit take today; list --for stamps taken on read, IN-028; keeper-origin done gated on the keeper's word). Bring options. 2) Ruled: inbox items are not design docs — durable content lives in durable records; items point there (IN-030, IN-013 are the pattern to stop, not retcon).
-state: open
+state: done
 opened: 2027-01-02T15:09:22+11:00
 taken: -
-done: -
+done: 2027-01-02T15:26:53+11:00
+note: ruled A+D 2027-01-02 (keeper); written to designs/2027-01-02-pp-read-only-boundary.md §6b, §7; P13 row item 2 @ 5277f87
 
 id: IN-042
 addressee: power-planner
 origin: keeper-secretary
 ref: .hivemind/suggestions/2027-01-02-ks-inbox-churn-for-role-review.md
 text: KS ROLE REVIEW INPUT, keeper-directed — read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-ks-inbox-churn-for-role-review.md when the KS role comes under review. The keeper's own words: 'This was VERY bad.' It records today's filing failure over the IN-033 thread (five items filed where one was needed, two invented rules, a supersede chain, five churn commits) and proposes three mandate lines for roles/keeper-secretary.md: settle content before filing; rulings land verbatim at stated scope; one item per thread. Separate thread from IN-041 — that one is design input, this one is role law.
-state: open
+state: done
 opened: 2027-01-02T15:16:20+11:00
+taken: -
+done: 2027-01-02T15:26:53+11:00
+note: folds into P13 item 7(e) @ 5277f87; lines per suggestions/2027-01-02-ks-inbox-churn-for-role-review.md
+
+id: IN-043
+addressee: keeper
+origin: power-planner
+ref: .hivemind/suggestions
+text: HINDSIGHT 2027-01-02 (PP, keeper-directed) — four suggestions, all riding the P13 sweep: .hivemind/suggestions/2027-01-02-pp-correction-adds-structure.md · .hivemind/suggestions/2027-01-02-pp-other-agent-state-tool-read-only.md · .hivemind/suggestions/2027-01-02-pp-shared-surface-writes-before-thread-settles.md · .hivemind/suggestions/2027-01-02-pp-inbox-done-needs-keeper-word.md · memory: ME-PP-006 and ME-PP-007 superseded, ME-PP-008 added
+state: open
+opened: 2027-01-02T16:27:17+11:00
+taken: -
+done: -
+
+id: IN-044
+addressee: power-planner
+origin: keeper
+ref: -
+text: FROM THE KEEPER (KS drafting): add an update path alongside init — init's contract is existence-only and can't tell a stale scaffold file from a project-customized one, so current consumers get no freshness path (the update prompt today had to rely on manual diffing). Shape: init records a manifest (hash + harness commit) per scaffold file it creates; bee update (or init --update) fast-forwards files that still match the recorded harness hash, reports project-modified files as conflicts untouched (optional .new copy alongside), and never touches data stores (inbox, phases, designs, decisions, memory). The AGENTS.md managed block is the existing ownership pattern to generalize. Fold into the P13 CLI bucket whenever it opens.
+state: open
+opened: 2027-01-02T16:41:38+11:00
 taken: -
 done: -
