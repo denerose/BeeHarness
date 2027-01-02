@@ -288,20 +288,22 @@ addressee: keeper
 origin: keeper-secretary
 ref: .hivemind/suggestions/2027-01-02-ks-inbox-list-marks-taken-on-read.md
 text: BUG (keeper: major): bee inbox list --for is a read that writes — it stamps every matching open item taken with no record of who read, so any context listing another role's queue falsifies that role's state; whole-store read-modify-write in a tree shared by three contexts; locked in by tests/bee-inbox.test.mjs:260-276. Read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-ks-inbox-list-marks-taken-on-read.md
-state: taken
+state: done
 opened: 2027-01-02T12:47:32+11:00
 taken: 2027-01-02T13:04:06+11:00
-done: -
+done: 2027-01-02T19:27:42+11:00
+note: ruling landed on the P11 row (keeper 2027-01-02 scope move): inbox lifecycle is P11 build scope — read-only --for, take, edit, resolver closes
 
 id: IN-029
 addressee: keeper
 origin: project-orchestrator
 ref: .hivemind/suggestions/2027-01-02-po-agent-workspace-cwd-mismatch.md
 text: new hindsight suggestion: 2027-01-02-po-agent-workspace-cwd-mismatch.md — verify an agent's actual launch cwd/workspace is the task worktree before implementation; prompt-only cd instructions are not isolation. Read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-po-agent-workspace-cwd-mismatch.md
-state: taken
+state: done
 opened: 2027-01-02T12:59:50+11:00
 taken: 2027-01-02T13:04:06+11:00
-done: -
+done: 2027-01-02T19:27:43+11:00
+note: ruling landed on the P11 row (SUBAGENT LAUNCH FIXES): launch-cwd verification, empty review = failed evidence, bounded retry
 
 id: IN-030
 addressee: po
@@ -451,10 +453,11 @@ addressee: keeper
 origin: power-planner
 ref: .hivemind/suggestions
 text: HINDSIGHT 2027-01-02 (PP, keeper-directed) — four suggestions, all riding the P13 sweep: .hivemind/suggestions/2027-01-02-pp-correction-adds-structure.md · .hivemind/suggestions/2027-01-02-pp-other-agent-state-tool-read-only.md · .hivemind/suggestions/2027-01-02-pp-shared-surface-writes-before-thread-settles.md · .hivemind/suggestions/2027-01-02-pp-inbox-done-needs-keeper-word.md · memory: ME-PP-006 and ME-PP-007 superseded, ME-PP-008 added
-state: taken
+state: done
 opened: 2027-01-02T16:27:17+11:00
 taken: 2027-01-02T18:09:00+11:00
-done: -
+done: 2027-01-02T19:27:43+11:00
+note: hindsight items routed: they sit on the P13 row (keeper ruling 2027-01-02)
 
 id: IN-044
 addressee: power-planner
@@ -472,30 +475,33 @@ addressee: keeper
 origin: agent
 ref: -
 text: Live consumer dogfood is keeper-managed, never loop-executed. At the P12 close tail the loop ran the read-only check and was preparing write-mode update against the registered consumer itself; the keeper stopped it and took the dogfood over. Two lessons: (1) plans must not assign keeper-only work — live consumer writes, live dogfood — to the loop or its dispatched roles; PP scopes plan steps to the roles that execute them, and anything needing the keeper's hands is named as a keeper step, never an implementer box. (2) The executing role treats the human-task boundary as law: preparing a bounded procedure is ours; running live writes against real consumer repos is the keeper's. Keeper correction 2027-01-02: 'I will manage the dogfood test.'
-state: taken
+state: done
 opened: 2027-01-02T16:58:11+11:00
 taken: 2027-01-02T18:09:00+11:00
-done: -
+done: 2027-01-02T19:27:43+11:00
+note: law landed: P12 record entry 117 + suggestions file; design addendum IN-045 citation
 
 id: IN-046
 addressee: keeper
 origin: po
 ref: -
 text: P12 hindsight filed: four PO suggestions in .hivemind/suggestions/ (dogfood keeper-managed = IN-045's file twin; plan steps scoped to executors; cards carry approval option; waiver line before done move). Keeper's own correction is IN-045.
-state: taken
+state: done
 opened: 2027-01-02T17:00:16+11:00
 taken: 2027-01-02T18:09:00+11:00
-done: -
+done: 2027-01-02T19:27:43+11:00
+note: P12 hindsight filed and surfaced; duplicate of IN-047
 
 id: IN-047
 addressee: keeper
 origin: po
 ref: -
 text: P12 hindsight filed: four PO suggestions in .hivemind/suggestions/2027-01-02-po-*.md (dogfood keeper-managed; plan steps scoped to executors; cards carry approval option; waiver line before done move). The dogfood/keeper-managed one is the file twin of your correction IN-045.
-state: taken
+state: done
 opened: 2027-01-02T17:00:28+11:00
 taken: 2027-01-02T18:09:00+11:00
-done: -
+done: 2027-01-02T19:27:43+11:00
+note: P12 hindsight items routed to the P13 row (keeper ruling 2027-01-02)
 
 id: IN-048
 addressee: pp
