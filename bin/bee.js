@@ -903,6 +903,21 @@ function cmdInit(rest) {
   const machine = machineStoreReport(f.values.machine,
     !!f.values.check, consumer, removal.reviewCount);
 
+  // Paseo PATH probe (P11 task 6, diagnostic only — never an exit
+  // factor): the Paseo daemon's PATH skips ~/.local/bin, so the
+  // managed block's `bee …` lines fail for daemon-launched agents
+  // even on a working install. Probe as a non-login shell sees it;
+  // BEE_PROBE_PATH overrides the probe list (the test seam).
+  const probePath = process.env.BEE_PROBE_PATH ||
+    '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+  const probe = spawnSync('sh', ['-c', 'command -v bee'],
+    { encoding: 'utf8', env: { ...process.env, PATH: probePath } });
+  const pathNote = probe.status === 0 ? '' :
+    `bee init: note — 'bee' is not on PATH for non-login shells (the ` +
+    `Paseo daemon's PATH skips ~/.local/bin); fix: symlink ` +
+    `~/.local/bin/bee into /usr/local/bin, or add ~/.local/bin to ` +
+    `the daemon's PATH\n`;
+
   // Scaffold (or the harness-repo skip) runs last in both modes;
   // --check reports without writing. The managed block is the
   // final scaffold item.
@@ -910,7 +925,7 @@ function cmdInit(rest) {
   return {
     code: [reg, removal, machine, scaffold]
       .some((r) => r.code === 1) ? 1 : 0,
-    out: reg.out + removal.out + machine.out + scaffold.out,
+    out: reg.out + pathNote + removal.out + machine.out + scaffold.out,
     err: reg.err + removal.err + machine.err + scaffold.err,
   };
 }
