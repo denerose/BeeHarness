@@ -1506,6 +1506,26 @@ function consumerReport(entry, insp, cls, mode, applied, head) {
   return lines;
 }
 
+// The harness's own registry entry is never a consumer: its
+// "central copies" ARE the central files, and migrating them
+// would delete the harness's own tooling. The exact-string match
+// is the fast path; the git-common-dir comparison (the
+// consumerRepoRoot convention) catches differently-spelled or
+// symlinked entries — and linked worktrees — that still resolve
+// to this very repository (review r1 fix: never trust spelling
+// alone with the self-migration branch).
+function updateHarnessCommonDir() {
+  const h = gitCommonDirOf(REPO_ROOT);
+  return h.commonDir !== undefined ? h.commonDir : null;
+}
+
+function updateIsHarnessEntry(repo, harnessCommon) {
+  if (repo === REPO_ROOT) return true;
+  if (harnessCommon === null) return false;
+  const c = gitCommonDirOf(repo);
+  return c.commonDir !== undefined && c.commonDir === harnessCommon;
+}
+
 // Drive classification (and, in write mode, application) across
 // the machine registry's consumer entries: one report block per
 // consumer, blockers exiting nonzero in BOTH modes (check reports
@@ -1539,7 +1559,9 @@ function updateConsumers(head, machineFlag, repoFlag, mode) {
   // gets no migration, managed block, or row here — its own
   // classification and applied-commit advance are the
   // orchestration task's.
-  const consumers = selected.filter((e) => e.repo !== REPO_ROOT);
+  const harnessCommon = updateHarnessCommonDir();
+  const consumers = selected.filter(
+    (e) => !updateIsHarnessEntry(e.repo, harnessCommon));
   let out = '';
   let err = '';
   let blockers = 0;

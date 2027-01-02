@@ -731,3 +731,52 @@ test('check: would-update without writes; write then applies exactly that', () =
     clean(fx);
   }
 });
+
+test("write: the harness's own registry entries never migrate itself (review r1 fix)", () => {
+  // A differently-spelled entry that still resolves to the harness
+  // checkout (a symlink) plus the exact spelling: a string-only
+  // compare misses the alias and classifies the harness as a
+  // consumer — its own central roles all "match current central
+  // content" and would be deleted from the harness itself.
+  const fx = integrationFixture({ pulled: true });
+  try {
+    const alias = path.join(fx.dir, 'harness-alias');
+    fs.symlinkSync(fx.harness, alias);
+    addRegistryEntry(fx, fx.harness, fx.h2);
+    addRegistryEntry(fx, alias, '-');
+    const roleContent = git(fx.seed, 'show',
+      `${fx.h2}:roles/task-orc.md`);
+    const env = makeConsumer(fx, { name: 'c',
+      files: { 'roles/task-orc.md': roleContent }, register: '-' });
+    const rolesBefore = fs.readdirSync(
+      path.join(fx.harness, 'roles')).sort();
+    const regBefore = fs.readFileSync(
+      path.join(fx.machine, 'registry.toon'), 'utf8');
+    const settingsBefore = fs.readFileSync(fx.settings, 'utf8');
+    // check mode: one consumer row, no harness row, zero writes
+    const c = beeUpdate(fx.harness, argsFor(fx, ['--check']));
+    assert.equal(c.status, 0, c.stderr);
+    assert.match(c.stdout, /consumer inspection: exact — 1 consumer\(s\)/);
+    assert.ok(!c.stdout.includes(`bee update: ${fx.harness} — `));
+    assert.ok(!c.stdout.includes(`bee update: ${alias} — `));
+    // write mode: the consumer migrates; the harness does not
+    const r = beeUpdate(fx.harness, argsFor(fx));
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout,
+      new RegExp(`bee update: ${env.consumer} — updated`));
+    assert.ok(!r.stdout.includes(`bee update: ${fx.harness} — `));
+    assert.ok(!r.stdout.includes(`bee update: ${alias} — `));
+    assert.ok(!exists(env.consumer, 'roles/task-orc.md'));
+    // byte-for-byte: every central role still present, the
+    // harness worktree untouched, registry + settings unwritten
+    assert.deepEqual(fs.readdirSync(
+      path.join(fx.harness, 'roles')).sort(), rolesBefore);
+    assert.equal(git(fx.harness, 'status', '--porcelain',
+      '--untracked-files=all'), '');
+    assert.equal(fs.readFileSync(
+      path.join(fx.machine, 'registry.toon'), 'utf8'), regBefore);
+    assert.equal(fs.readFileSync(fx.settings, 'utf8'), settingsBefore);
+  } finally {
+    clean(fx);
+  }
+});
