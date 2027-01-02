@@ -320,3 +320,13 @@ state: open
 opened: 2027-01-02T13:30:51+11:00
 taken: -
 done: -
+
+id: IN-032
+addressee: power-planner
+origin: keeper
+ref: .hivemind/suggestions/2027-01-02-pp-budget-aware-dispatch-policy.md
+text: IN-027 ADDENDUM (keeper, via KS): 'connet' was a typo for Sonnet — the fallback the keeper wants ruled out is Anthropic Sonnet, i.e. openrouter/anthropic/claude-sonnet-5.5, the premium high-thinking reviewer P12 fell back to for plan reviews r1-r3 and task 6. This replaces IN-027's closing line about confirming the model name; everything else in IN-027 stands. (Seen in passing: your model-fallback-design doc in the subagents extension dated today — if that design is where this lands, fold both threads there.)
+state: open
+opened: 2027-01-02T13:45:54+11:00
+taken: -
+done: -
