@@ -256,9 +256,9 @@ addressee: keeper
 origin: power-planner
 ref: .hivemind/suggestions/2027-01-02-pp-budget-aware-dispatch-policy.md
 text: new hindsight suggestion: 2027-01-02-pp-budget-aware-dispatch-policy.md — cheapest-capable default, no silent premium escalation, capped failed attempts, filtered model discovery; read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-pp-budget-aware-dispatch-policy.md
-state: open
+state: taken
 opened: 2027-01-02T12:38:42+11:00
-taken: -
+taken: 2027-01-02T12:40:54+11:00
 done: -
 
 id: IN-026
@@ -266,7 +266,17 @@ addressee: keeper
 origin: power-planner
 ref: .hivemind/suggestions/2027-01-02-pp-plan-review-cost-controls.md
 text: new hindsight suggestion: 2027-01-02-pp-plan-review-cost-controls.md — executable author preflight, two failed external rounds then keeper, scoped re-review; read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-pp-plan-review-cost-controls.md
-state: open
+state: taken
 opened: 2027-01-02T12:38:42+11:00
-taken: -
+taken: 2027-01-02T12:40:54+11:00
+done: -
+
+id: IN-027
+addressee: power-planner
+origin: keeper
+ref: /home/saphron/.pi/agent/extensions/subagents/config.json
+text: KEEPER ASK, filed by KS — talk through what models our subagents run on and set sensible defaults, so a zai/glm outage does not push subagents onto a fallback the keeper did not choose. Current state: every agent file in ~/.pi/agent/extensions/subagents/agents/ (scout, worker, researcher, visual) names zai/glm-5.3 or zai/glm-5.3-flash as primary; the shared fallback chain in ~/.pi/agent/extensions/subagents/config.json is openrouter/moonshotai/kimi-k3.2-flash then openrouter/moonshotai/kimi-k3.1-pro, tried in turn only when zai reports unavailable. Already open with you on the same ground: IN-024 (P12 paused for model/token budget; wants a budget-aware dispatch policy before resuming) and your hindsight suggestions IN-025 (budget-aware dispatch policy) and IN-026 (plan-review cost) — fold this into that thread rather than opening a parallel one. The ask: recommend a default model, thinking level, and fallback chain per agent type, and say which fallbacks (if any) should need keeper approval. One detail still open: the keeper named a specific fallback to rule out; KS is confirming the exact model name and will append it. Not urgent — the keeper knows you are busy; take it when your current thread closes.
+state: taken
+opened: 2027-01-02T12:42:48+11:00
+taken: 2027-01-02T12:42:48+11:00
 done: -
