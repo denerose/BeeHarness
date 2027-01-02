@@ -1565,14 +1565,16 @@ const INBOX_USAGE = `bee inbox — items waiting on someone (a queue, not a docu
 usage:
   bee inbox list [--for <addressee>] [--full] [--check]
   bee inbox add <addressee> <text> [--origin <role>] [--ref <path>] [--check]
+  bee inbox take <id>
+  bee inbox edit <id> --text <text>
   bee inbox show <id> [--full]
   bee inbox done <id> [--note <how>] [--check]
   bee inbox render [--status <path>] [--check]
   bee capture "<thought>" [--check]
 
 flags:
-  --for <addressee>  filter by addressee; a --for read marks matching
-                     open items taken (no claim command this phase)
+  --for <addressee>  filter by addressee; a pure read (claim with
+                     bee inbox take <id>)
   --origin <role>    provenance on add (default: bee; capture: capture)
   --ref <path>       optional pointer riding the item (default: -)
   --note <how>       how it was resolved (recorded on done)
@@ -1722,6 +1724,8 @@ function cmdInbox(rest) {
     return inboxList(sub === 'list' ? rest.slice(1) : rest);
   }
   if (sub === 'add') return inboxAdd(rest.slice(1));
+  if (sub === 'take') return inboxTake(rest.slice(1));
+  if (sub === 'edit') return inboxEdit(rest.slice(1));
   if (sub === 'show') return inboxShow(rest.slice(1));
   if (sub === 'done') return inboxDone(rest.slice(1));
   if (sub === 'render') return inboxRender(rest.slice(1));
@@ -1863,10 +1867,6 @@ function inboxList(args) {
   if (r.err) return { code: 1, out: '', err: r.err };
   const items = r.items;
   const isFor = f.values.for !== undefined;
-  const toStamp = isFor
-    ? items.filter((it) => it.state === 'open' &&
-        it.addressee === f.values.for)
-    : [];
   const view = items.filter((it) => it.state !== 'done' &&
     (!isFor || it.addressee === f.values.for));
   if (view.length === 0) {
@@ -1878,10 +1878,6 @@ function inboxList(args) {
   const oldest = view.reduce((a, b) =>
     Date.parse(a.opened) <= Date.parse(b.opened) ? a : b);
   let out = `${view.length} open · oldest ${ageOf(oldest.opened)}\n`;
-  if (toStamp.length > 0) {
-    out += (f.values.check ? '--check: would mark taken: '
-      : 'marked taken: ') + toStamp.map((i) => i.id).join(', ') + '\n';
-  }
   for (const grp of inboxGroupBlocks(view)) {
     out += `\n${grp.name} (${grp.items.length} open · oldest ` +
       `${ageOf(oldestOf(grp.items).opened)}):\n`;
@@ -1904,15 +1900,96 @@ function inboxList(args) {
       }
     }
   }
-  if (toStamp.length > 0 && !f.values.check) {
-    for (const it of toStamp) {
-      it.state = 'taken';
-      it.taken = isoStampLocal();
-    }
-    const w = writeInbox(sp.path, items);
-    if (w) return { code: 1, out: '', err: w };
-  }
   return { code: 0, out, err: '' };
+}
+
+// Claim an open item: state open → taken, taken field stamped. The
+// store machine (open → taken → done) stays intact; `list --for` is
+// a pure read — claiming is explicit (IN-028's lifecycle).
+function inboxTake(args) {
+  const f = flags(args, { store: { type: 'string' } }, true);
+  if (f.error) return inboxUsageErr(f.error);
+  const pos = f.positionals;
+  if (pos.length !== 1) {
+    return inboxUsageErr('bee inbox take: expected <id>');
+  }
+  const sp = storePathOf(f.values.store, 'bee inbox take');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readInbox(sp.path);
+  if (r.err) return { code: 1, out: '', err: r.err };
+  const it = r.items.find((i) => i.id === pos[0]);
+  if (!it) {
+    return { code: 1, out: '',
+      err: `bee inbox take: no item ${pos[0]} — bee inbox list\n` };
+  }
+  if (it.state === 'done') {
+    return { code: 1, out: '',
+      err: `bee inbox take: ${pos[0]} is done — closed items do not take\n` };
+  }
+  if (it.state === 'taken') {
+    return { code: 1, out: '',
+      err: `bee inbox take: ${pos[0]} is already taken ` +
+        `(${it.taken || 'date unknown'})\n` };
+  }
+  it.state = 'taken';
+  it.taken = isoStampLocal();
+  const w = writeInbox(sp.path, r.items);
+  if (w) return { code: 1, out: '', err: w };
+  return { code: 0,
+    out: `bee inbox take: ${pos[0]} taken — resolve and close with\n` +
+      `bee inbox done ${pos[0]} --note <record>\n`, err: '' };
+}
+
+// Edit an open, unread item's text (IN-042): open and taken: - only.
+// A taken or done item is someone's in-flight state — resolve or
+// re-file instead of editing.
+function inboxEdit(args) {
+  const f = flags(args, {
+    text: { type: 'string' },
+    store: { type: 'string' },
+  }, true);
+  if (f.error) return inboxUsageErr(f.error);
+  const pos = f.positionals;
+  if (pos.length !== 1) {
+    return inboxUsageErr('bee inbox edit: expected <id> --text <text>');
+  }
+  if (f.values.text === undefined) {
+    return inboxUsageErr('bee inbox edit: --text <text> is required');
+  }
+  if (f.values.text.includes('\n')) {
+    return { code: 1, out: '',
+      err: 'bee inbox: field values must be single-line\n' };
+  }
+  const sp = storePathOf(f.values.store, 'bee inbox edit');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readInbox(sp.path);
+  if (r.err) return { code: 1, out: '', err: r.err };
+  const it = r.items.find((i) => i.id === pos[0]);
+  if (!it) {
+    return { code: 1, out: '',
+      err: `bee inbox edit: no item ${pos[0]} — bee inbox list\n` };
+  }
+  if (it.state === 'done') {
+    return { code: 1, out: '',
+      err: `bee inbox edit: ${pos[0]} is done — closed items do not edit\n` };
+  }
+  if (it.state !== 'open') {
+    return { code: 1, out: '',
+      err: `bee inbox edit: ${pos[0]} is taken (${it.taken || 'date unknown'}) — ` +
+        'resolve or re-file instead\n' };
+  }
+  if (it.taken !== '-') {
+    return { code: 1, out: '',
+      err: `bee inbox edit: ${pos[0]} is taken (${it.taken}) — ` +
+        'resolve or re-file instead\n' };
+  }
+  it.text = f.values.text;
+  it.opened = isoStampLocal();
+  const w = writeInbox(sp.path, r.items);
+  if (w) return { code: 1, out: '', err: w };
+  return { code: 0,
+    out: `bee inbox edit: ${pos[0]} updated — bee inbox show ${pos[0]}\n`,
+    err: '' };
 }
 
 function inboxShow(args) {

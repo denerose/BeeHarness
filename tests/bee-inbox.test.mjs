@@ -257,40 +257,67 @@ test('capture --check writes nothing', () => {
   assert.equal(fs.existsSync(p), false);
 });
 
-// taken: is stamped by list --for reads only.
-test('list --for stamps matching open items taken', () => {
+// list --for is a pure read (IN-028): claiming is bee inbox take.
+test('list --for is a pure read — store byte-identical', () => {
   const p = tmpStore();
   add(p, 'keeper', 'for keeper');
   add(p, 'po', 'for po');
+  const before = fs.readFileSync(p, 'utf8');
   const r = run(['inbox', 'list', '--for', 'keeper', '--store', p]);
   assert.equal(r.code, 0);
-  assert.match(r.out, /marked taken: IN-001/);
+  assert.ok(r.out.includes('IN-001'));
   assert.ok(!r.out.includes('IN-002'));
-  const text = fs.readFileSync(p, 'utf8');
-  const block1 = text.split('\n\n')[0];
-  assert.match(block1, /state: taken\n/);
-  assert.match(block1, /taken: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}\n/);
-  const block2 = text.split('\n\n')[1];
-  assert.match(block2, /state: open\n/);
-  assert.match(block2, /taken: -\n/);
+  assert.ok(!r.out.includes('marked taken'));
+  assert.equal(fs.readFileSync(p, 'utf8'), before);
 });
 
-test('list --for --check withholds the stamp', () => {
+test('take claims an open item: state taken + date stamped', () => {
   const p = tmpStore();
   add(p, 'keeper', 'one');
-  run(['inbox', 'list', '--for', 'keeper', '--store', p]); // IN-001 taken
-  const afterFirst = fs.readFileSync(p, 'utf8');
-  add(p, 'keeper', 'two'); // IN-002 open
-  const r = run(['inbox', 'list', '--for', 'keeper', '--check',
+  const r = run(['inbox', 'take', 'IN-001', '--store', p]);
+  assert.equal(r.code, 0);
+  const block = fs.readFileSync(p, 'utf8').split('\n\n')[0];
+  assert.match(block, /state: taken\n/);
+  assert.match(block, /taken: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}\n/);
+  const r2 = run(['inbox', 'take', 'IN-001', '--store', p]);
+  assert.equal(r2.code, 1);
+  assert.match(r2.err, /already taken/);
+});
+
+test('take on done → nonzero', () => {
+  const p = tmpStore();
+  add(p, 'keeper', 'one');
+  run(['inbox', 'done', 'IN-001', '--note', 'x', '--store', p]);
+  const r = run(['inbox', 'take', 'IN-001', '--store', p]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /is done/);
+});
+
+test('edit updates an open unread item\'s text', () => {
+  const p = tmpStore();
+  add(p, 'keeper', 'old text');
+  const r = run(['inbox', 'edit', 'IN-001', '--text', 'new text',
     '--store', p]);
   assert.equal(r.code, 0);
-  assert.match(r.out, /would mark taken: IN-002/);
-  const text = fs.readFileSync(p, 'utf8');
-  const block2 = text.split('\n\n')[1];
-  assert.match(block2, /state: open\n/); // unchanged
-  // the taken item keeps its first stamp (not re-stamped in the view)
-  const b = (s) => s.split('\n\n')[0].replace(/\n$/, '');
-  assert.equal(b(text), b(afterFirst));
+  assert.match(fs.readFileSync(p, 'utf8'), /text: new text\n/);
+});
+
+test('edit after take → nonzero', () => {
+  const p = tmpStore();
+  add(p, 'keeper', 'one');
+  run(['inbox', 'take', 'IN-001', '--store', p]);
+  const r = run(['inbox', 'edit', 'IN-001', '--text', 'x', '--store', p]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /is taken/);
+});
+
+test('edit on done → nonzero', () => {
+  const p = tmpStore();
+  add(p, 'keeper', 'one');
+  run(['inbox', 'done', 'IN-001', '--note', 'x', '--store', p]);
+  const r = run(['inbox', 'edit', 'IN-001', '--text', 'x', '--store', p]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /closed items do not edit/);
 });
 
 test('list --for with no matches → 0 items + self-correction', () => {
