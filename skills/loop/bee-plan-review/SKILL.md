@@ -60,6 +60,12 @@ re-implement a script check by hand.
 
 ## Cold dispatch
 
+Subagent models come only from the allow-list: run `bee dispatch
+<task-type>` (implement, verify, skill-test, argue, plan-review,
+review); the backup is once, on primary unavailability only; two
+empty results = stop and escalate. The Record step logs `model:`
+and `thinking:` — a record without them is not evidence.
+
 The reviewer is dispatched cold — someone who did not write the
 plan and holds no stake in it. Read the plan whole, then the
 surfaces its claims point at. Findings are the whole product: never
@@ -109,6 +115,9 @@ the file and line, and a concrete suggested fix.
   fails here.
 
 ## The report
+
+An empty reviewer result is failed evidence, never a pass — one
+bounded retry, then the round fails.
 
 Report to whoever dispatched you, in the record the dispatch named.
 Findings come in two tiers:

@@ -38,6 +38,12 @@ recommendation.
 
 ## How to run it
 
+Subagent models come only from the allow-list: run `bee dispatch
+<task-type>` (implement, verify, skill-test, argue, plan-review,
+review); the backup is once, on primary unavailability only; two
+empty results = stop and escalate. The Record step logs `model:`
+and `thinking:` — a record without them is not evidence.
+
 1. State the question in one plain sentence a reader could understand
    days later, with no other context.
 2. Tell the decision-maker the cases are being prepared — dispatches

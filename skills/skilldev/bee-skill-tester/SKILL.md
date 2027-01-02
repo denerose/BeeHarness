@@ -19,6 +19,12 @@ author can no longer see. Read `../../GLOSSARY.md` (the shared bee glossary, sib
 
 ## How to run it
 
+Subagent models come only from the allow-list: run `bee dispatch
+<task-type>` (implement, verify, skill-test, argue, plan-review,
+review); the backup is once, on primary unavailability only; two
+empty results = stop and escalate. The Record step logs `model:`
+and `thinking:` — a record without them is not evidence.
+
 1. **One subagent per skill**, cheap and fast (scout is the precedent).
    Each gets the brief from `assets/tester-brief-template.md`, filled
    in with:

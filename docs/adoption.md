@@ -139,3 +139,32 @@ Feedback: `bee suggest "<text>"` files to the project's own inbox;
 `bee suggest "<text>" --harness` files harness feedback under
 `~/.bee/suggestions/<repo>/` — triaged harness-side, never
 automatic.
+
+## Levels
+
+Every repo carries an automation dial in `.hivemind/config.toon` —
+`level :: L0|L1|L2` plus the keeper gate list, scaffolded by init
+once (`level :: L1` is the safe default). Read it with `bee level`
+(a pure read — there is no write command; the keeper edits the
+config by hand):
+
+- **L0 — hands-on** (this harness's own posture): keeper gates
+  direction; relays are keeper-passed; decisions are cards.
+- **L1 — assisted** (safe default for new projects): inside a
+  ratified design, the orchestrator's forks reach the planner as
+  relay items — `bee inbox relay <addressee> <record-path>
+  [--row <phase>]` (one line, the record's path, the row —
+  content, never instructions) plus `bee ping <role> <inbox-id>`
+  to nudge the standing peer session. The keeper is the appeals
+  court plus the gate list, not the switchboard.
+- **L2 — autonomous**: L1 plus digests to the keeper instead of
+  appeals. The judge slot is named, not built.
+
+The irreducible keeper gates (every level): SOUL/identity changes;
+irreversible acts (deletion, publishing, spending); direction
+changes beyond the ratified design; anything the repo's config
+names. Level changes are keeper-only — never agent-triggered.
+At L1/L2 the keeper keeps the role tabs open: `bee ping` needs a
+running Paseo session, and role wake lines live in each role
+file's Continuity section (`paseo run` of a wake line is the L2
+spawn path, not L1's).

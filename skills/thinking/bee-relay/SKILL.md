@@ -81,3 +81,17 @@ and, when a passed block needs a change, what the delta is.
   writes no files and runs no commands.
 - Standing state belongs on the shared surfaces; a relay moves a
   topic once, it is not where roles publish queues or notes.
+
+## Relay form is enforced (2027-01-02)
+
+The INBOX RELAY ITEM — the agent-to-agent L1 relay, not a relay
+block at all (neither the gated nor the ambient form of the
+contract above) — is one line, the durable record's path, and the
+row that links it — no gates, no timing, no description of the
+recipient, no scope text. An item is read at an unknown time, so
+anything time-dependent in it is false when it matters. `bee inbox
+relay` builds the form mechanically (its `--note` is the one-line
+what — never a gate or an instruction); free-text items that
+smuggle instructions violate this law. At L1/L2 the relay is
+role-gated at design altitude, not keeper-gated; at L0 it stays
+keeper-passed.
