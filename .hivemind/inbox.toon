@@ -400,7 +400,18 @@ addressee: power-planner
 origin: keeper
 ref: -
 text: KEEPER CORRECTION, filed by KS — supersedes IN-038 (its rule 1 was wrong; never read). The keeper's inbox-discipline rulings, corrected pair: (1) THE ADDRESSEE OWNS THE LIFECYCLE. open -> taken -> done are the addressee's to move. A sender never closes an item they sent — the sender cannot know whether the addressee has seen it, and writing to someone else's queue is the same sin as the list --for taken-stamp bug (IN-028). KS closing IN-033 was emergency cleanup on the keeper's explicit word, recorded in its note; the lesson from IN-033 is NOT 'sender closes' but 'that item should not have existed.' (2) ITEMS ARE POINTERS, NOT PAYLOADS — the keeper: 'PP shouldn't be using inbox items as design docs.' If the content lives in a durable record and needs no addressee action, do not inbox it at all — put the pointer in the durable record itself (phase row, design Feeds section, suggestion ref). An inbox item exists only when the addressee has real work: then it is one or two lines plus a ref, and the addressee closes it when the work is done. Existing payload instances to treat as the pattern, not retcon: IN-030 (whole P13 scope as text), IN-013 (four P9 gaps as text) — content already lives in designs/plans. Open edge for the P13 law sweep, keeper not yet ruled: may a sender recall their own still-unread item (KS superseded IN-037/IN-038 before PP read them)? Fold the ruled pair into the law sweep (GLOSSARY inbox entry; role files' 'Directed messages are inbox items' lines).
-state: open
+state: done
 opened: 2027-01-02T15:06:21+11:00
+taken: -
+done: 2027-01-02T15:08:03+11:00
+note: superseded before read — KS coined two rules the keeper never stated; corrected file is IN-040
+
+id: IN-040
+addressee: power-planner
+origin: keeper
+ref: -
+text: KEEPER CORRECTION, filed by KS — supersedes IN-039 (never read; its rule 1 and its 'should not have existed' framing are both withdrawn as KS inventions, not keeper rulings). What the keeper actually ruled, across the IN-033 thread: (1) IN-033 EXISTED LEGITIMATELY and SHOULD HAVE BEEN CLOSED WHEN ITS MATTER RESOLVED. It sat open because of bugs in our harness processes — not because the item was wrong. The unresolved design question, for the P13 law sweep and the IN-028 lifecycle-fix thread: WHO closes an item at resolution (the rules the keeper rejected: sender-closes, and KS's addressee-only framing are both out), WHAT triggers it, and WHAT mechanics the CLI needs (today: no explicit take, list --for stamps taken on read, keeper-origin items gate done on the keeper's word). KS has now twice over-fit rules onto the keeper's words — treat the ownership question as OPEN, keeper not yet ruled; bring options back rather than picking one. (2) Stands as ruled: inbox items are not design docs — 'PP shouldn't be using inbox items as design docs.' Durable content (scope specs, rulings, designs) lives in durable records; the item points there. IN-030 and IN-013 are the pattern to stop, not to retcon.
+state: open
+opened: 2027-01-02T15:08:03+11:00
 taken: -
 done: -
