@@ -19,10 +19,9 @@ Three tiers, and only three:
    elsewhere deliberately and bypass that refusal.
 2. **`~/.bee/` is machine state**: the repo registry
    (`registry.toon` — one line per harnessed repo, carrying the
-   last harness version successfully applied to it) and the
+   harness HEAD its `bee init` registered it with) and the
    harness-suggestions channel. Only the machine-side commands
-   touch it — `bee init` registering, `bee update` advancing the
-   applied commit after a successful run, `bee suggest --harness`
+   touch it — `bee init` registering, `bee suggest --harness`
    filing; nothing else writes there.
 3. **The harness checkout is shared code, not state.** A command
    run from your repo never writes the harness checkout — its own
@@ -35,10 +34,9 @@ work there rides that branch.
 
 - Node 20+ and git on PATH (the repo's declared floor —
   `package.json` engines).
-- A checkout of this harness repo somewhere on the machine, on
-  branch `main` with its upstream configured — `bee update`
-  fast-forwards that checkout, so it must be the main checkout and
-  the tree must be clean (untracked files count as dirty).
+- A checkout of this harness repo somewhere on the machine. The
+  CLI runs that checkout as-is — it never pulls it; the checkout's
+  keeper syncs it with git.
 
 ## Adopt a repo
 
@@ -60,13 +58,15 @@ work there rides that branch.
    state without writing anything.
 
 Init is copy-free: no role files and no generic `TEMPLATE.md`
-copies land in your repo. A repo not yet in the registry that
-already carries copies of central roles or templates (adopted
-before they resolved centrally) registers as unapplied —
-`commit -` in the registry; an already-registered one keeps its
-old applied commit and init reports `bee update required` —
-either way `bee update` reaches it. Init never deletes or
-advances a consumer's applied commit.
+copies land in your repo. A repo that already carries copies of
+central roles or templates (adopted before they resolved
+centrally) has them removed by init when their bytes match the
+current or any historical central version of the same path;
+anything else stays byte-untouched and is reported
+`review-required` with the choice — remove it, or declare it an
+explicit override in `.hivemind/config.toon`. A repo with nothing
+to remove reports nothing. Init never runs git writes on a
+consumer and never advances a registered consumer's commit.
 
 First run inside a worktree is refused with the instruction to
 return to the main worktree — branch there, then re-run.
@@ -95,49 +95,45 @@ return to the main worktree — branch there, then re-run.
   "<title>"` creates a design doc from the resolved template;
   `bee init` scaffolds the phase list from it.
 
-## Update
+## Sync
 
-`bee update [--check] [--repo <path>]` — pull the harness, then
-re-apply its tooling to every registered repo. Two stages:
+`bee init` is the only command that puts a consumer in step with
+the harness checkout it runs from. The CLI never pulls the
+harness — the checkout's keeper syncs it with git, then re-runs
+`bee init` from the consuming repo to re-apply the tooling. No
+git writes ever happen on the consumer: content comparison is
+the safety, not git state, and nothing is committed, stashed, or
+pushed.
 
-1. **Stage A — pull the harness.** Guards first: the main
-   checkout of branch `main`, an upstream configured, a clean
-   tree (untracked files included). Linked worktrees and detached
-   HEAD refuse before any write. Then a single
-   `git pull --ff-only`; a failed pull stops before stage B.
-2. **Stage B — re-apply.** The updated `bin/bee.js` re-executes
-   once and applies the tooling to the registered repos: the
-   settings registration refresh, the safe consumer migrations
-   (removing legacy central copies whose content matches current
-   or historical central files, refreshing the managed
-   `AGENTS.md` block), and the applied-commit advance in the
-   machine registry.
+A sync run does what any init run does, plus legacy-copy removal:
 
-- `--check` is strictly read-only: no writes to files, index,
-  settings, registry, consumers, or git refs. The upstream is
-  compared through a read-only `git ls-remote` — never a fetch.
-- `--repo <path>` selects one registered repo (default: every
-  machine-registry entry). The path resolves to its main
-  worktree; an unregistered path is an error, never an empty
-  success.
-- Each selected repo is classified once, and the summary counts
-  first: **current** (already at the applied version) ·
-  **updated** (write mode applied its changes) · **would-update**
-  (`--check`: the changes write mode would apply) ·
-  **review-required** (a legacy copy matches no central content —
-  it stays byte-untouched until its owner chooses remove or
-  explicit override) · **blocked-dirty** (the repo's tree is
-  dirty with pending changes — update writes nothing; the owner
-  commits or stashes their own work, update never does) ·
-  **missing** (registered path gone) · **failed** (inspection or
-  write error).
-- The registry's `commit` is the last harness version
-  successfully applied to that repo: `bee init` never advances
-  it; `bee update` advances it only after the consumer's run
-  completes cleanly. `commit -` is the unapplied marker.
-- Update never commits or pushes a consumer repo, and never
-  claims a running agent reloaded anything — agents load the new
-  tooling at their own next start.
+- registers/refreshes the harness skills path in the pi settings;
+- removes legacy central copies (see above), one `removed <path>`
+  line per file;
+- reports unresolved copies, one `review-required <path>` line
+  each — remove it, or declare it an explicit override in
+  `.hivemind/config.toon`;
+- refreshes the managed `AGENTS.md` block and reports its state
+  (would create/append/update, or current);
+- records the repo in the machine registry with the harness HEAD
+  the run executed from — a registered consumer's commit is never
+  advanced by a later init; drift (harness moved since this repo's
+  registration) is reported informationally. Old registries may
+  carry `commit -` entries (a legacy marker retired tooling wrote);
+  init reports them as unapplied and never rewrites them — remove
+  the entry to re-register the repo at the current HEAD.
+
+`--check` is a pure report: it prints the same result lines
+(`would remove <path>` instead of `removed <path>`) and writes
+nothing — files, settings, registry, git refs, none of it.
+
+Exit rules: write mode exits nonzero on `review-required` or a
+failed write; `--check` reports the same states and exits zero
+(informational states never drive the check's exit). Structured
+failures — an unreadable config, a failed inspection or removal —
+exit nonzero in both modes. Sync never commits or pushes a
+consumer repo, and never claims a running agent reloaded
+anything — agents load the new tooling at their own next start.
 
 Feedback: `bee suggest "<text>"` files to the project's own inbox;
 `bee suggest "<text>" --harness` files harness feedback under

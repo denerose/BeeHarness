@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// bee — BeeHarness CLI. `bee report`, `bee init`, `bee update`,
-// `bee capture`, `bee suggest`, `bee park`, `bee memory`, `bee design`,
+// bee — BeeHarness CLI. `bee report`, `bee init`, `bee capture`, `bee suggest`, `bee park`, `bee memory`, `bee design`,
 // `bee role`, `bee verify`, `bee logbook`, `bee glossary`, `bee task`, `bee guidance`,
 // `bee phase`, `bee worktree`.
 // Specs: ADR-008 + its P9 amendment (keeper oversight; the
@@ -79,7 +78,6 @@ usage:
   bee report [--check] [--report <path>]
              | review [--stale [<days>]] [--stale-days <n>]
   bee init   [--check] [--settings <path>] [--machine <dir>] [--repo <dir>]
-  bee update [--check] [--repo <path>] [--settings <path>] [--machine <dir>]
   bee inbox  [list [--for <addressee>] [--full]]
              | add <addressee> <text> [--origin <role>] [--ref <path>]
              | show <id> [--full] | done <id> [--note <how>]
@@ -123,8 +121,9 @@ usage:
   --check   never write; report what would happen
 
 roles and templates resolve from the harness in place — no
-central copies land in a consuming repo; bee update pulls the
-harness and re-applies its tooling to the registered repos.
+central copies land in a consuming repo; bee init re-applies
+the harness tooling (the checkout itself is synced with git by
+its keeper — the CLI never pulls).
 
 per-subcommand reference: bee inbox help
 `;
@@ -139,9 +138,6 @@ export function run(argv) {
   }
   if (cmd === 'init') {
     return cmdInit(rest);
-  }
-  if (cmd === 'update') {
-    return cmdUpdate(rest);
   }
   if (cmd === 'report') {
     return cmdReport(rest);
@@ -213,23 +209,23 @@ function tildeForm(p) {
     : p;
 }
 
-// ---- machine store (P6, task 1; P12 task 2 semantics) ----------
+// ---- machine store (P6, task 1; rectification 2027-01-02) ------
 // One registry per machine dir (default ~/.bee), keyed by absolute
-// repo path. `commit` is the LAST HARNESS VERSION SUCCESSFULLY
-// APPLIED to that repo: a plain `bee init` never advances a
-// consumer's applied commit — `bee update` does, after its
-// migrations succeed. `commit -` is the explicit unapplied marker:
-// the repo is registered so update can reach it, but no version
-// has been applied yet (legacy central copies awaiting migration).
-// Drift (applied commit vs REPO_ROOT head) is informational on
-// every init run — exit code unchanged; --check reports only.
+// repo path. `commit` is the HARNESS HEAD this repo's `bee init`
+// ran with: a fresh registration always records the running HEAD,
+// and a plain re-init never advances a registered consumer's
+// entry. `commit -` is a legacy marker written by retired tooling:
+// still readable, never written again — the entry stays untouched
+// until its keeper removes it to re-register. Drift (registered
+// commit vs REPO_ROOT head) is informational on every init run —
+// exit code unchanged; --check reports only.
 
 const MACHINE_REGISTRY_HEADER =
   '# bee machine registry — one line per harnessed repo\n' +
-  '# repo :: <absolute path> :: commit <last harness version ' +
-  'successfully applied> :: <ISO date>\n' +
-  '# commit - :: unapplied — registered for bee update, not yet ' +
-  'migrated\n';
+  '# repo :: <absolute path> :: commit <harness HEAD at ' +
+  'registration> :: <ISO date>\n' +
+  '# commit - :: legacy marker from retired tooling — no longer ' +
+  'written; remove the entry to re-register\n';
 
 function machineDirOf(v) {
   return v ? path.resolve(v) : path.join(os.homedir(), '.bee');
@@ -274,47 +270,25 @@ function writeMachineRegistry(dir, entries) {
     MACHINE_REGISTRY_HEADER + body + (body ? '\n' : ''));
 }
 
-// Fresh-read, single-entry registry mutation (P12 task 5): the
-// update run's per-repo applied-commit advance. It re-reads
-// registry.toon immediately before merging ONE repo result and
-// writing — never an all-run snapshot carried into later writes —
-// so concurrent unrelated registrations (another init, another
-// update) survive. Entry order is preserved by the in-place
-// merge; a genuinely absent entry appends rather than silently
-// unregistering anything. Idempotent on the applied commit: an
-// entry already at `commit` writes nothing (byte-stable re-runs).
-// Read/write failures propagate to the caller as exceptions.
-export function updateMachineRegistryEntry(dir, repo, commit, date) {
-  const entries = readMachineRegistry(dir);
-  const i = entries.findIndex((e) => e.repo === repo);
-  if (i !== -1 && entries[i].commit === commit) {
-    return { changed: false, entries };
-  }
-  const next = i === -1
-    ? [...entries, { repo, commit, date }]
-    : entries.map((e, j) => (j === i ? { repo, commit, date } : e));
-  writeMachineRegistry(dir, next);
-  return { changed: true, entries: next };
-}
-
 function shortSha(sha) {
   return sha.slice(0, 7);
 }
 
-// Runs after the skills-registration step in both modes. Write
-// mode (P12 task 2): a genuinely new copy-free registration
-// records the running harness HEAD; a legacy consumer (central
-// copies present, per task 1's enumerator) registers `commit -`
-// so update can reach it; an existing applied commit is NEVER
-// advanced by init — drift says "run bee update", and update
-// advances it after its migrations succeed. The harness repo's
-// own entry is the exception: not a consumer, no legacy
-// migration, so it may advance. Init never deletes or
-// classifies anything — it only reports. Drift never changes the
-// exit code; only a structured failure (harness commit unread,
-// bad consumer config) does. Keyed by the resolved consumer repo
-// root (task 2's --repo seam; cwd default).
-function machineStoreReport(machineFlag, check, consumer) {
+// Runs after the skills-registration and legacy-copy-removal
+// steps in both modes (rectification 2027-01-02). A fresh
+// registration ALWAYS records the running harness HEAD — never a
+// placeholder; the legacy `-` marker from retired tooling stays
+// readable but is never rewritten: init only reports it. An
+// existing consumer entry is NEVER advanced by init — the
+// harness repo's own entry is the exception (not a consumer, no
+// legacy copies, so it may advance). Drift never changes the exit
+// code; only a structured failure (harness commit unread) does.
+// `reviewCount` (from the removal step) suppresses the fresh-
+// registration "in sync" tail when the run left unresolved legacy
+// copies behind — the review lines and the exit code carry that.
+// Keyed by the resolved consumer repo root (task 2's --repo seam;
+// cwd default).
+function machineStoreReport(machineFlag, check, consumer, reviewCount) {
   const dir = machineDirOf(machineFlag);
   const headR = spawnSync('git', ['rev-parse', 'HEAD'],
     { cwd: REPO_ROOT, encoding: 'utf8' });
@@ -328,48 +302,34 @@ function machineStoreReport(machineFlag, check, consumer) {
   }
   const head = headR.stdout.trim();
   const repo = consumer.root;
-  // Legacy detection, consumers only: the harness repo holds the
-  // central files themselves — never a migration candidate.
-  let legacyPaths = [];
-  if (!consumer.harness) {
-    const legacy = legacyCentralCopyPaths(repo);
-    if (legacy.err) {
-      return { code: 1, out: '', err: 'bee init: ' + legacy.err };
-    }
-    legacyPaths = legacy.paths;
-  }
-  const hasLegacy = legacyPaths.length > 0;
   const entries = readMachineRegistry(dir);
   const prior = entries.find((e) => e.repo === repo);
   let out = '';
   if (prior !== undefined) {
-    // The unapplied marker is its own state — never "in sync",
-    // never "DRIFTED": update must reach it, not a re-registration.
+    // The legacy marker is its own state — never "in sync",
+    // never "DRIFTED": only its keeper resolves it, by removing
+    // the entry so a later init re-registers at HEAD.
     out += prior.commit === '-'
       ? `bee init: harness - · head ${shortSha(head)} · ` +
-        `unapplied — bee update required\n`
+        `unapplied — legacy marker (update tooling retired); ` +
+        `remove the entry to re-register\n`
       : prior.commit === head
         ? `bee init: harness ${shortSha(prior.commit)} · head ` +
           `${shortSha(head)} · in sync\n`
         : `bee init: harness ${shortSha(prior.commit)} · head ` +
-          `${shortSha(head)} · DRIFTED — run bee update\n`;
-  }
-  if (hasLegacy) {
-    out += `bee init: legacy central copies (${legacyPaths.length}) ` +
-      `— bee update required\n`;
+          `${shortSha(head)} · DRIFTED — harness moved since this ` +
+          `repo's registration\n`;
   }
   if (!check) {
     if (prior === undefined) {
-      const entry = hasLegacy
-        ? { repo, commit: '-', date: new Date().toISOString() }
-        : { repo, commit: head, date: new Date().toISOString() };
+      const entry = { repo, commit: head, date: new Date().toISOString() };
       writeMachineRegistry(dir, [...entries, entry]);
       out += `bee init: machine registry: ${machineRegistryPath(dir)} ` +
-        `— registered ${repo} @ ` +
-        `${hasLegacy ? '- (unapplied)' : shortSha(head)}\n`;
-      if (!hasLegacy) {
-        // A fresh registration is in sync by construction — say so,
-        // so drift reporting doesn't wait for the second run.
+        `— registered ${repo} @ ${shortSha(head)}\n`;
+      if ((reviewCount ?? 0) === 0) {
+        // A fresh registration is in sync by construction — say
+        // so, unless review-required lines say otherwise (the
+        // review lines and the exit code carry that).
         out += `bee init: harness ${shortSha(head)} · head ` +
           `${shortSha(head)} · in sync\n`;
       }
@@ -382,8 +342,8 @@ function machineStoreReport(machineFlag, check, consumer) {
       out += `bee init: machine registry: ${machineRegistryPath(dir)} ` +
         `— registered ${repo} @ ${shortSha(head)}\n`;
     }
-    // A registered consumer's entry is left untouched: only
-    // `bee update` advances (or un-marks) an applied commit.
+    // A registered consumer's entry is left untouched: init
+    // never advances it.
   } else if (prior === undefined) {
     out += `bee init: machine store: not registered ` +
       `(run without --check to add ${repo})\n`;
@@ -468,17 +428,17 @@ const MANAGED_START = '<!-- bee:managed:start -->';
 const MANAGED_END = '<!-- bee:managed:end -->';
 const MANAGED_BLOCK = [
   MANAGED_START,
-  '<!-- BeeHarness managed section — regenerated by `bee init` ' +
-    'and `bee update`; everything outside these fences is the ' +
-    'project\'s own. -->',
+  '<!-- BeeHarness managed section — regenerated by `bee init`; ' +
+    'everything outside these fences is the project\'s own. -->',
   '- This project runs BeeHarness. Vocabulary: ' +
     '`bee glossary <term>` · `bee glossary` lists all.',
   '- Guidance: `bee guidance list` for topics, ' +
     '`bee guidance show <topic>` to read one.',
   '- Roles: `bee role list` to list them, `bee role show <name>` ' +
     'to read one — they live in the harness, not in this repo.',
-  '- Updates: `bee update` applies the current harness tooling ' +
-    'to this repo.',
+  '- Sync: re-run `bee init` to re-apply this repo\'s harness ' +
+    'tooling; the harness checkout itself is synced with git by ' +
+    'its keeper.',
   MANAGED_END,
 ].join('\n');
 
@@ -745,14 +705,21 @@ const INIT_USAGE = `bee init — register + scaffold a repo onto the harness
 usage: bee init [--check] [--settings <path>] [--machine <dir>]
                 [--repo <dir>]
 
-  Registers the harness skills path in the pi settings, records
-  the repo in the machine store (registry.toon) with the last
-  harness version successfully applied (\`commit -\` = unapplied,
-  awaiting bee update), and scaffolds what's missing: .hivemind/
-  class dirs + this project's phase list + born-at-init stores,
-  and the managed AGENTS.md block (pointer-only; bytes outside
-  the fences are the project's own). No central role or template
-  copies — roles and templates resolve from the harness at use.
+  The only sync command: it runs the harness checkout it is in
+  (never pulls it — the keeper syncs the harness with git, then
+  re-runs init). Registers the harness skills path in the pi
+  settings, records the repo in the machine store (registry.toon)
+  with the harness HEAD this run executes from, and scaffolds
+  what's missing: .hivemind/ class dirs + this project's phase
+  list + born-at-init stores, and the managed AGENTS.md block
+  (pointer-only; bytes outside the fences are the project's
+  own). No central role or template copies — roles and templates
+  resolve from the harness at use. Legacy central copies are
+  removed by init when their bytes match the current or any
+  historical central version; anything else stays and is
+  reported review-required (remove it, or declare it an explicit
+  override in .hivemind/config.toon) — that line exits nonzero
+  in write mode. No git writes on the consumer, ever.
   Idempotent; --check reports without writing. Refused inside a
   linked worktree — return to the main worktree.
 
@@ -772,8 +739,7 @@ function initUsageErr(e) {
 
 // ---- shared settings refresh (P12 task 2, D9) ----------------------
 // The one read/prune/register path for the pi settings skills
-// array — `bee init` runs it on every invocation, and `bee update`
-// calls the same helper before consumer iteration. Returns
+// array — `bee init` runs it on every invocation. Returns
 // { code, out, err, changed, fatal }: `changed` is true whenever
 // the settings on disk do not already reflect the desired state
 // — a write happened (write mode) or one is pending (--check);
@@ -894,120 +860,47 @@ function cmdInit(rest) {
     : path.join(os.homedir(), '.pi', 'agent', 'settings.json');
 
   // Shared settings refresh (P12 task 2, D9): the read/prune/
-  // register path init and update both call. A fatal settings
-  // error stops init before the machine store or scaffold — no
-  // writes past a broken store.
+  // register path. A fatal settings error stops init before the
+  // removal, machine store, or scaffold — no writes past a
+  // broken store.
   const reg = refreshSkillsRegistration(settingsPath,
     !!f.values.check);
   if (reg.fatal) {
     return { code: reg.code, out: reg.out, err: reg.err };
   }
 
-  // Machine store runs after the skills step in both modes; drift
-  // never changes the exit code (D3).
+  // Legacy-copy removal (rectification 2027-01-02) runs after the
+  // skills step and before the machine store, in both modes: its
+  // lines print before the machine lines, and its reviewCount
+  // feeds machineStoreReport's fresh-registration "in sync" tail.
+  // A structured failure (failed inspection or removal) stops the
+  // run before the machine store or scaffold — no writes past a
+  // failed removal. Review-required is not a failure: the run
+  // continues and the exit code carries it (write mode only).
+  const removal = legacyCopyRemoval(consumer, !!f.values.check);
+  if (removal.err) {
+    return {
+      code: 1,
+      out: reg.out + removal.out,
+      err: reg.err + removal.err,
+    };
+  }
+
+  // Machine store runs after the removal step in both modes;
+  // drift never changes the exit code (D3).
   const machine = machineStoreReport(f.values.machine,
-    !!f.values.check, consumer);
+    !!f.values.check, consumer, removal.reviewCount);
 
   // Scaffold (or the harness-repo skip) runs last in both modes;
   // --check reports without writing. The managed block is the
   // final scaffold item.
   const scaffold = scaffoldReport(consumer, !!f.values.check);
   return {
-    code: [reg, machine, scaffold].some((r) => r.code === 1) ? 1 : 0,
-    out: reg.out + machine.out + scaffold.out,
-    err: reg.err + machine.err + scaffold.err,
+    code: [reg, removal, machine, scaffold]
+      .some((r) => r.code === 1) ? 1 : 0,
+    out: reg.out + removal.out + machine.out + scaffold.out,
+    err: reg.err + removal.err + machine.err + scaffold.err,
   };
-}
-
-// ---- update (P12 task 3 — stage A + strict check; task 4 ----
-// adds the consumer classification/migration engine) ----------
-// Two stages. Stage A fast-forwards the harness repo itself; on
-// success the UPDATED bin/bee.js is re-executed exactly once (a
-// private one-shot environment guard) as stage B, which applies
-// the harness tooling to the registered consumers: read-only
-// classification per consumer, then — write mode only — the safe
-// migrations (legacy central-copy removal and the managed-block
-// refresh), with no consumer commits or pushes. Settings refresh,
-// applied-commit advance, and the final summaries are the
-// orchestration task's. The harness resolves from REPO_ROOT,
-// never process.cwd(): only the checkout holding this very
-// bin/bee.js is updated, and only from its main worktree on
-// branch main with a configured upstream and a clean tree
-// (untracked files included — untracked counts as dirty). Linked
-// worktrees and detached HEAD refuse BEFORE any settings,
-// registry, consumer, or ref write. `--check` is strictly
-// read-only: every inspection git call runs with
-// GIT_OPTIONAL_LOCKS=0 and `git status` takes --no-optional-locks
-// so even the index stat-cache refresh cannot write; the upstream
-// is compared through read-only `git ls-remote` (D12 — never
-// fetch). Pending updates alone never fail; known-unsafe or
-// unresolvable states do.
-
-// One-shot re-exec guard: stage A sets this ONLY in the spawned
-// stage-B child's environment, never in its own; the child sees
-// it, consumes it (deletes it from its env so nothing downstream
-// can inherit it), and runs stage B directly. Stage A never runs
-// from the guarded path, so pulls never recurse. Private to the
-// update machinery — never a documented user surface.
-const BEE_UPDATE_STAGE_B_ENV = 'BEE_UPDATE_STAGE_B';
-
-// Build marker riding stage B's line: an outside observer can
-// tell which harness build executed stage B (acceptance fixtures
-// bump it in their own copies to prove updated-code runs).
-const UPDATE_STAGE_B_MARKER = 'stage-b-1';
-
-const UPDATE_DEFERRED_LINE =
-  'bee update: post-pull plan: deferred — knowable only after a ' +
-  'real pull (--check never fetches)\n';
-
-const UPDATE_USAGE = `bee update — pull the harness, then re-apply its tooling
-
-usage: bee update [--check] [--repo <path>]
-                [--settings <path>] [--machine <dir>]
-
-  Two stages. Stage A updates the harness repo itself: guards
-  (main checkout of branch main, configured upstream, clean
-  worktree including untracked files — linked worktrees and
-  detached HEAD refuse before any write), then a single
-  'git pull --ff-only'. A failed pull stops before stage B. On
-  success the updated bin/bee.js is re-executed once (a one-shot
-  guarded child) as stage B, which applies the harness tooling
-  to the registered consumer repos: settings refresh, consumer
-  migration, applied-commit advance. No consumer commits or
-  pushes, ever.
-
-  --check           strictly read-only: no writes to files,
-                   index, settings, registry, consumers, or git
-                   refs; inspection runs with opportunistic git
-                   locks disabled, and HEAD is compared with the
-                   upstream through read-only 'git ls-remote' —
-                   never fetch. Reports equal · ahead (unpushed
-                   count) · behind (would-pull, plan deferred) ·
-                   diverged (refused, ff-only preview) · unknown
-                   ancestry (deferred). Consumer rows and exit
-                   status come from the inspection: current and
-                   would-update succeed; review-required,
-                   blocked-dirty, missing, and failed exit nonzero.
-  --repo <path>     one registered repo (default: every
-                   machine-registry entry). The path resolves to
-                   its main worktree; linked-worktree selections
-                   are refused and an unregistered path is a
-                   structured error — never an empty success.
-  --settings <path> pi settings file
-                    (default ~/.pi/agent/settings.json)
-  --machine <dir>   machine store dir (default ~/.bee)
-
-  Exit status: write mode succeeds only when every selected
-  entry is current or updated; check mode succeeds for current
-  and would-update. The summary counts every selected repo and
-  one next-step line names the blockers or the --check
-  re-verify. Nothing ever claims running agents reloaded the
-  new tooling — they load it at their own next start.`;
-
-function updateUsageErr(e) {
-  const msg = e && e.message ? e.message
-    : String(e).replace(/^Error: /, '');
-  return { code: 1, out: '', err: `bee update: ${msg}\n\n` + UPDATE_USAGE };
 }
 
 // Read-only git in the harness repo: opportunistic locks are off
@@ -1020,197 +913,6 @@ function harnessGit(args) {
   });
 }
 
-// Stage-A guards, shared by both modes (they never write):
-// toplevel must equal REPO_ROOT, the checkout must be the MAIN
-// worktree (linked worktrees refuse), HEAD must be branch main
-// (detached HEAD refuses) with a configured upstream, and the
-// tree must be clean including untracked files. Every refusal is
-// a structured error landing before any settings, registry,
-// consumer, or ref write.
-function updateHarnessGuards() {
-  const top = harnessGit(['rev-parse', '--show-toplevel']);
-  if (top.status !== 0) {
-    return { err: `bee update: ${REPO_ROOT} is not a git repository — ` +
-      'cannot update\n' };
-  }
-  if (top.stdout.trim() !== REPO_ROOT) {
-    return { err: 'bee update: harness root mismatch — bin/bee.js ' +
-      `resolves to ${REPO_ROOT} but sits inside git toplevel ` +
-      `${top.stdout.trim()}; bee update runs only on the harness's ` +
-      'own checkout\n' };
-  }
-  const gitDir = harnessGit(['rev-parse', '--path-format=absolute',
-    '--git-dir']);
-  const commonDir = harnessGit(['rev-parse', '--path-format=absolute',
-    '--git-common-dir']);
-  if (gitDir.status !== 0 || commonDir.status !== 0) {
-    return { err: 'bee update: cannot resolve the git dirs of ' +
-      `${REPO_ROOT}: ${firstOutputLine(gitDir.status !== 0 ? gitDir : commonDir)}\n` };
-  }
-  if (gitDir.stdout.trim() !== commonDir.stdout.trim()) {
-    return { err: 'bee update: linked worktree — run bee update from ' +
-      `the main checkout (${path.dirname(commonDir.stdout.trim())})\n` };
-  }
-  const branchR = harnessGit(['symbolic-ref', '--quiet', '--short',
-    'HEAD']);
-  if (branchR.status !== 0) {
-    return { err: 'bee update: detached HEAD — check out main first ' +
-      '(git switch main), then re-run\n' };
-  }
-  const branch = branchR.stdout.trim();
-  if (branch !== 'main') {
-    return { err: `bee update: current branch is '${branch}' — bee ` +
-      'update runs only on main (git switch main), then re-run\n' };
-  }
-  const remote = harnessGit(['config', '--get', 'branch.main.remote']);
-  const merge = harnessGit(['config', '--get', 'branch.main.merge']);
-  if (remote.status !== 0 || remote.stdout.trim() === '' ||
-      merge.status !== 0 || merge.stdout.trim() === '') {
-    return { err: "bee update: no upstream configured for branch " +
-      "'main' — set one (git push -u <remote> main), then re-run\n" };
-  }
-  const upstream = {
-    remote: remote.stdout.trim(),
-    mergeRef: merge.stdout.trim(),
-    name: `${remote.stdout.trim()}/${merge.stdout.trim()
-      .replace(/^refs\/heads\//, '')}`,
-  };
-  const statusR = harnessGit(['--no-optional-locks', 'status',
-    '--porcelain', '--untracked-files=all']);
-  if (statusR.status !== 0) {
-    return { err: 'bee update: cannot inspect the worktree of ' +
-      `${REPO_ROOT}: ${firstOutputLine(statusR)}\n` };
-  }
-  const dirty = statusR.stdout.split('\n').filter((l) => l !== '');
-  if (dirty.length > 0) {
-    const shown = dirty.slice(0, 3).map((l) => '  ' + l).join('\n');
-    const more = dirty.length > 3
-      ? `\n  … and ${dirty.length - 3} more` : '';
-    return { err: `bee update: worktree not clean (${dirty.length} ` +
-      'changed/untracked path(s), untracked included) — commit or ' +
-      `stash, then re-run\n${shown}${more}\n` };
-  }
-  const headR = harnessGit(['rev-parse', 'HEAD']);
-  if (headR.status !== 0) {
-    return { err: `bee update: cannot read HEAD in ${REPO_ROOT}: ` +
-      `${firstOutputLine(headR)}\n` };
-  }
-  return { head: headR.stdout.trim(), upstream };
-}
-
-// Read-only upstream query (D12: never fetch). Returns the remote
-// tip sha, or a structured error naming the upstream and the
-// failed read-only query.
-function updateRemoteTip(upstream) {
-  const r = harnessGit(['ls-remote', upstream.remote, upstream.mergeRef]);
-  if (r.status !== 0) {
-    return { err: `bee update: cannot query upstream ${upstream.name} — ` +
-      `read-only 'git ls-remote ${upstream.remote} ` +
-      `${upstream.mergeRef}' failed: ${firstOutputLine(r)}\n` };
-  }
-  const line = r.stdout.split('\n')
-    .find((l) => l.endsWith('\t' + upstream.mergeRef));
-  if (line === undefined) {
-    return { err: `bee update: upstream ${upstream.name} is gone — ` +
-      `${upstream.mergeRef} no longer exists on ${upstream.remote}\n` };
-  }
-  return { sha: line.split('\t')[0] };
-}
-
-// HEAD vs remote tip. Ancestry needs the remote sha to exist
-// LOCALLY (check never fetches — D12): an unavailable sha is
-// 'unknown', never a guess.
-function updateClassify(head, remoteSha) {
-  if (remoteSha === head) return { rel: 'equal' };
-  if (harnessGit(['cat-file', '-e', `${remoteSha}^{commit}`]).status !== 0) {
-    return { rel: 'unknown' };
-  }
-  if (harnessGit(['merge-base', '--is-ancestor', remoteSha, head])
-      .status === 0) {
-    const count = harnessGit(['rev-list', '--count',
-      `${remoteSha}..${head}`]);
-    return { rel: 'ahead',
-      unpushed: count.status === 0 ? Number(count.stdout.trim()) : 0 };
-  }
-  if (harnessGit(['merge-base', '--is-ancestor', head, remoteSha])
-      .status === 0) {
-    return { rel: 'behind' };
-  }
-  return { rel: 'diverged' };
-}
-
-// `--check`: read-only classification of the upstream
-// relationship. Pending updates alone never fail (equal, ahead,
-// behind, unknown all defer their exit to the consumer rows —
-// or exit 0 for unknown, where nothing is knowable); known-unsafe
-// or unresolvable states do (diverged, unreachable remote — plus
-// every guard refusal, which ran before this). Equal and ahead
-// can classify consumers exactly with the CURRENT code (task 4);
-// behind (task 5) prints the would-pull + deferred wording and
-// then ALSO defers its exit to the consumer rows — pre-pull
-// classifications under the current code, blockers included:
-// a review-required or missing consumer fails regardless of the
-// pull. Unknown keeps the deferred plan only: no local sha, no
-// ancestry, nothing safe to conclude (D15).
-function updateCheckMode(head, upstream, machineFlag, repoFlag,
-  settingsFlag) {
-  let out = 'bee update: --check — read-only inspection ' +
-    '(git ls-remote, never fetch)\n' +
-    `bee update: harness ${REPO_ROOT} · branch main · upstream ` +
-    `${upstream.name} · head ${shortSha(head)}\n`;
-  const tip = updateRemoteTip(upstream);
-  if (tip.err) return { code: 1, out, err: tip.err };
-  const cls = updateClassify(head, tip.sha);
-  if (cls.rel === 'diverged') {
-    return {
-      code: 1, out,
-      err: `bee update: refusing — local main and ${upstream.name} ` +
-        `diverged (head ${shortSha(head)} · upstream ${shortSha(tip.sha)})\n` +
-        `bee update: ff-only preview: 'git pull --ff-only' would not ` +
-        `fast-forward — reconcile main with ${upstream.name} by hand ` +
-        '(rebase or merge), then re-run\n',
-    };
-  }
-  if (cls.rel === 'equal') {
-    out += `bee update: equal — head ${shortSha(head)} == ` +
-      `${upstream.name} (harness current)\n`;
-  } else if (cls.rel === 'ahead') {
-    out += `bee update: ahead — head ${shortSha(head)} is ` +
-      `${cls.unpushed} unpushed commit(s) beyond ${upstream.name}\n`;
-  } else if (cls.rel === 'behind') {
-    out += `bee update: behind — would-pull (fast-forward ` +
-      `${shortSha(head)} → ${shortSha(tip.sha)} from ${upstream.name})\n` +
-      UPDATE_DEFERRED_LINE;
-  } else {
-    out += `bee update: unknown ancestry — remote tip ` +
-      `${shortSha(tip.sha)} is not present locally, so it cannot be ` +
-      `compared with head ${shortSha(head)}\n` + UPDATE_DEFERRED_LINE;
-    return { code: 0, out, err: '' };
-  }
-  // Equal or ahead: the current CLI IS the post-pull CLI, so the
-  // consumer classifications are exact — read-only, never writes.
-  // Behind: the rows are the current code's pre-pull read — the
-  // exit defers to them either way (task 5's exit table).
-  const rows = updateConsumers(head, machineFlag, repoFlag,
-    settingsFlag, 'check');
-  const how = cls.rel === 'behind' ? 'pre-pull (current code)'
-    : 'exact';
-  out += `bee update: consumer inspection: ${how} — ${rows.count} ` +
-    `consumer(s) at head ${shortSha(head)}\n` + rows.out;
-  return { code: rows.code, out, err: rows.err };
-}
-
-// ---- consumer classification + migration (P12 task 4) ----------
-// The engine both surfaces share: classify first (read-only),
-// then — write mode only — apply the safe changes. Classification
-// happens before any write so --check and write mode cannot
-// diverge: check reports `would-update` for exactly the changes
-// write mode would apply. One final classification per inspected
-// consumer, per report row: `current`, `updated`, `would-update`,
-// `review-required`, `blocked-dirty`, `missing`, `failed` — with
-// repo path, applied and central commits, and affected paths for
-// review/failure.
-
 // Read-only git in a CONSUMER repo: opportunistic locks off so
 // inspection cannot so much as refresh the consumer's index.
 function consumerGit(repoRoot, args) {
@@ -1219,25 +921,6 @@ function consumerGit(repoRoot, args) {
     encoding: 'utf8',
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
   });
-}
-
-// Consumer dirtiness (task 4 contract): ANY output from
-// `git --no-optional-locks status --porcelain
-// --untracked-files=all` — untracked-only counts as dirty.
-// Returns { dirty, lines } or { err }.
-function consumerDirtyState(repoRoot) {
-  const r = consumerGit(repoRoot, ['--no-optional-locks', 'status',
-    '--porcelain', '--untracked-files=all']);
-  if (r.error) {
-    return { err: `bee update: cannot run git in ${repoRoot}: ` +
-      `${r.error.message}\n` };
-  }
-  if (r.status !== 0) {
-    return { err: `bee update: cannot inspect the worktree of ` +
-      `${repoRoot}: ${firstOutputLine(r)}\n` };
-  }
-  const lines = r.stdout.split('\n').filter((l) => l !== '');
-  return { dirty: lines.length > 0, lines };
 }
 
 // Content matcher for one legacy candidate — D3 as amended by D11
@@ -1258,7 +941,7 @@ function matchCentralContent(repoRoot, consumerFile, centralRel) {
   const h = consumerGit(repoRoot,
     ['hash-object', '--no-filters', consumerFile]);
   if (h.error || h.status !== 0) {
-    return { err: `bee update: cannot hash ${consumerFile}: ` +
+    return { err: `bee init: cannot hash ${consumerFile}: ` +
       `${h.error ? h.error.message : firstOutputLine(h)}\n` };
   }
   const blob = h.stdout.trim();
@@ -1269,7 +952,7 @@ function matchCentralContent(repoRoot, consumerFile, centralRel) {
   const log = harnessGit(['log', '--full-history', '--format=%H',
     'main', '--', centralRel]);
   if (log.status !== 0) {
-    return { err: `bee update: cannot read central history for ` +
+    return { err: `bee init: cannot read central history for ` +
       `${centralRel} in ${REPO_ROOT}: ${firstOutputLine(log)}\n` };
   }
   for (const line of log.stdout.split('\n')) {
@@ -1291,616 +974,67 @@ function matchCentralContent(repoRoot, consumerFile, centralRel) {
   return { match: null, cause: 'no central content match' };
 }
 
-// Managed-block state for update, from task 2's shared renderer.
-// Only an EXISTING AGENTS.md is refreshed — bee init owns creating
-// the file, and update never initializes missing project state.
-// Corrupt fences surface the renderer's existing fix-by-hand
-// error: the consumer classifies `failed` and nothing is written.
-function managedBlockClass(repoRoot) {
-  const agPath = path.join(repoRoot, 'AGENTS.md');
-  if (!fs.existsSync(agPath)) return { state: 'absent' };
-  const r = ensureManagedBlock(repoRoot, true);
-  if (r.code === 1) return { err: r.err };
-  if (r.out === 'managed block: current') return { state: 'current' };
-  if (r.out === 'managed block: would append') {
-    return { state: 'would-append' };
+// ---- legacy central-copy removal (rectification 2027-01-02) ---
+// The addendum's replacement for retired update tooling: `bee
+// init` is the only sync command, so it removes legacy central
+// copies itself. Content comparison is the safety — never git
+// state on the consumer: a candidate whose bytes match the
+// current or any historical central version (matchCentralContent,
+// D3/D11/D16) is removed; anything else stays byte-untouched and
+// is reported review-required with the two choices. Never runs
+// on the harness repo itself (its "copies" ARE the central
+// files), and the only writes are file removals — no git on the
+// consumer ever. `--check` is a pure report: review lines never
+// drive its exit (informational, like drift in the machine
+// report); write mode exits 1 on review-required or a failed
+// write. Structured failures (unreadable config, failed
+// inspection, failed removal) exit 1 in both modes.
+function legacyCopyRemoval(consumer, check) {
+  if (consumer.harness) {
+    return { code: 0, out: '', err: '', reviewCount: 0 };
   }
-  if (r.out === 'managed block: would update') {
-    return { state: 'would-update' };
+  const legacy = legacyCentralCopyPaths(consumer.root);
+  if (legacy.err) {
+    return { code: 1, out: '', err: 'bee init: ' + legacy.err,
+      reviewCount: 0 };
   }
-  return { err: `bee update: unexpected managed-block report for ` +
-    `${agPath}: ${r.out}\n` };
-}
-
-// The ordered migration registry. Each entry declares the version
-// that introduced it, an applicability detector that inspects
-// ACTUAL FILES (never the old applied commit — pre-change pins
-// are unreliable), a read-only classifier, and an idempotent
-// applier. Central-only edits (the executable, skills, central
-// role content) stay migration-free: consumers reference them in
-// place. Future migrations for local tooling or store formats
-// append here, in order.
-const MIGRATIONS = [
-  {
-    id: 'legacy-central-copies',
-    version: 'P12',
-    applies(repoRoot) {
-      const legacy = legacyCentralCopyPaths(repoRoot);
-      if (legacy.err) return { err: legacy.err };
-      return { applies: legacy.paths.length > 0 };
-    },
-    // Every non-overridden candidate: current or historical
-    // central content → removal; anything else → review (the file
-    // stays byte-untouched, the keeper chooses remove vs override).
-    classify(repoRoot) {
-      const legacy = legacyCentralCopyPaths(repoRoot);
-      if (legacy.err) return { err: legacy.err };
-      const removals = [];
-      const review = [];
-      for (const file of legacy.paths) {
-        const rel = path.relative(repoRoot, file);
-        const m = matchCentralContent(repoRoot, file, rel);
-        if (m.err) return { err: m.err };
-        if (m.match) {
-          removals.push({ rel, match: m.match, at: m.at });
-        } else {
-          review.push({ rel, cause: m.cause });
-        }
-      }
-      return { removals, review };
-    },
-    apply(repoRoot, cls) {
-      const wrote = [];
-      for (const r of cls.removals) {
+  const lines = [];
+  let reviewCount = 0;
+  for (const file of legacy.paths) {
+    const rel = path.relative(consumer.root, file);
+    const m = matchCentralContent(consumer.root, file, rel);
+    if (m.err) {
+      return { code: 1, out: '', err: 'bee init: ' + m.err,
+        reviewCount };
+    }
+    if (m.match === 'current' || m.match === 'historical') {
+      if (check) {
+        lines.push(`would remove ${rel}`);
+      } else {
         try {
-          fs.rmSync(path.join(repoRoot, r.rel));
+          fs.rmSync(file);
         } catch (e) {
-          return { wrote, err: `bee update: cannot remove ` +
-            `${path.join(repoRoot, r.rel)}: ${e.message}\n` };
+          return {
+            code: 1, out: '',
+            err: `bee init: cannot remove ${file}: ${e.message}\n`,
+            reviewCount,
+          };
         }
-        wrote.push(r.rel);
-      }
-      return { wrote };
-    },
-  },
-  {
-    id: 'managed-block-refresh',
-    version: 'P12',
-    applies(repoRoot) {
-      return { applies: fs.existsSync(path.join(repoRoot, 'AGENTS.md')) };
-    },
-    classify(repoRoot) {
-      const c = managedBlockClass(repoRoot);
-      if (c.err) return { err: c.err };
-      return { block: c.state };
-    },
-    apply(repoRoot, cls) {
-      if (cls.block !== 'would-append' && cls.block !== 'would-update') {
-        return { wrote: [] };
-      }
-      // Defense-in-depth: this entry only ever classifies an
-      // EXISTING AGENTS.md; re-check so a mid-run disappearance
-      // can never turn a refresh into a creation.
-      if (!fs.existsSync(path.join(repoRoot, 'AGENTS.md'))) {
-        return { wrote: [] };
-      }
-      const r = ensureManagedBlock(repoRoot, false);
-      if (r.code === 1) return { wrote: [], err: r.err };
-      return { wrote: ['AGENTS.md'], blockOut: r.out };
-    },
-  },
-];
-
-// Inspect ONE consumer, read-only: every applicable migration's
-// classifier, the consumer's dirtiness, and the report-only facts
-// (explicit overrides and project-specific roles — byte-untouched
-// either way, named in the report). Missing .hivemind state is
-// never initialized: an absent config simply has no overrides.
-function inspectConsumer(repoRoot) {
-  if (!fs.existsSync(repoRoot)) {
-    return { repo: repoRoot, missing: true };
-  }
-  const migrations = [];
-  for (const m of MIGRATIONS) {
-    const a = m.applies(repoRoot);
-    if (a.err) return { repo: repoRoot, err: a.err };
-    if (!a.applies) continue;
-    const c = m.classify(repoRoot);
-    if (c.err) return { repo: repoRoot, err: c.err };
-    migrations.push({ id: m.id, version: m.version, ...c });
-  }
-  const dirty = consumerDirtyState(repoRoot);
-  if (dirty.err) return { repo: repoRoot, err: dirty.err };
-  const cfg = readConsumerOverrides(repoRoot);
-  if (cfg.err) return { repo: repoRoot, err: cfg.err };
-  const central = centralRoleNames();
-  const overrides = cfg.roleOverrides.map((name) => `roles/${name}.md`);
-  for (const kind of cfg.templateOverrides) {
-    overrides.push(templateRel(kind));
-  }
-  const projectRoles = consumerRoleNames(repoRoot)
-    .filter((n) => !central.includes(n))
-    .map((n) => `roles/${n}.md`);
-  return { repo: repoRoot, migrations, dirty: dirty.dirty,
-    dirtyCount: dirty.lines.length, overrides, projectRoles };
-}
-
-function consumerMigration(insp, id) {
-  return insp.migrations === undefined
-    ? undefined : insp.migrations.find((m) => m.id === id);
-}
-
-// Pending = safe removals or a managed-block refresh waiting.
-function consumerPending(insp) {
-  const legacy = consumerMigration(insp, 'legacy-central-copies');
-  const block = consumerMigration(insp, 'managed-block-refresh');
-  return (legacy !== undefined && legacy.removals.length > 0) ||
-    (block !== undefined && (block.block === 'would-append' ||
-      block.block === 'would-update'));
-}
-
-// Exactly ONE final classification per inspected consumer.
-// Precedence: missing > failed > review-required > blocked-dirty >
-// pending > current — the review choice blocks the consumer's
-// completion regardless of its transient dirt (dirt still reports
-// as a detail line); 'pending' resolves by mode: would-update in
-// --check, updated after a successful write-mode application.
-function consumerClassification(insp) {
-  if (insp.missing) return 'missing';
-  if (insp.err) return 'failed';
-  const legacy = consumerMigration(insp, 'legacy-central-copies');
-  if (legacy !== undefined && legacy.review.length > 0) {
-    return 'review-required';
-  }
-  if (insp.dirty && consumerPending(insp)) return 'blocked-dirty';
-  return consumerPending(insp) ? 'pending' : 'current';
-}
-
-// Apply a consumer's safe changes in registry order (idempotent).
-// Runs when the consumer is inspectable and not blocked-dirty —
-// including review-required consumers: their SAFE removals and
-// block refresh still apply (the review choice concerns only the
-// unmatched files, which stay byte-untouched); classification and
-// the applied-commit advance stay with the review outcome.
-function migrateConsumer(repoRoot, insp) {
-  const wrote = [];
-  let blockOut = null;
-  for (const m of MIGRATIONS) {
-    const cls = consumerMigration(insp, m.id);
-    if (cls === undefined) continue;
-    const r = m.apply(repoRoot, cls);
-    wrote.push(...r.wrote);
-    if (r.blockOut !== undefined) blockOut = r.blockOut;
-    if (r.err) return { wrote, blockOut, err: r.err };
-  }
-  return { wrote, blockOut };
-}
-
-function firstLineOf(text) {
-  const l = text.split('\n').find((s) => s.trim() !== '');
-  return l === undefined ? '' : l.trim();
-}
-
-// The per-consumer report block: one row line (repo ·
-// classification · applied · central) plus indented detail lines —
-// removals (removed in write mode, would remove otherwise),
-// review paths with cause and choice, the managed-block refresh,
-// explicit overrides, project roles, the failure error, and
-// dirtiness. `applied` is the write-mode migrateConsumer result
-// (null in check mode or when nothing ran).
-function consumerReport(entry, insp, cls, mode, applied, head) {
-  const headShort = head !== null && head !== undefined
-    ? shortSha(head) : 'unknown';
-  const appliedShort = entry.commit === '-'
-    ? '-' : shortSha(entry.commit);
-  const lines = [`${entry.repo} — ${cls} · applied ${appliedShort} · ` +
-    `central ${headShort}`];
-  const detail = (text) => lines.push('  ' + text);
-  if (insp.missing) {
-    detail('registered path absent — entry retained, never ' +
-      'auto-unregistered');
-    return lines;
-  }
-  // The inspection itself failed (unreadable config, corrupt
-  // fences, git error): the failure is the fact — its error names
-  // the affected path; nothing else was inspected.
-  if (insp.err) {
-    detail('error: ' + firstLineOf(insp.err));
-    return lines;
-  }
-  const legacy = consumerMigration(insp, 'legacy-central-copies');
-  const block = consumerMigration(insp, 'managed-block-refresh');
-  const wroteSet = new Set(applied === null ? [] : applied.wrote);
-  if (legacy !== undefined) {
-    for (const r of legacy.removals) {
-      const why = r.match === 'current'
-        ? 'central content match: current'
-        : `central content match: historical ${shortSha(r.at)}`;
-      const done = mode === 'write' && wroteSet.has(r.rel);
-      detail(`${done ? 'removed' : 'would remove'} ${r.rel} (${why})`);
-    }
-    for (const r of legacy.review) {
-      detail(`review ${r.rel} — ${r.cause} · remove it or record an ` +
-        'explicit override');
-    }
-  }
-  if (block !== undefined && (block.block === 'would-append' ||
-      block.block === 'would-update')) {
-    if (mode === 'write' && wroteSet.has('AGENTS.md') &&
-        applied.blockOut !== null) {
-      detail(applied.blockOut);
-    } else {
-      detail(`managed block: would ` +
-        `${block.block.slice('would-'.length)}`);
-    }
-  }
-  for (const rel of insp.overrides) {
-    detail(`override ${rel} — explicit config, untouched`);
-  }
-  for (const rel of insp.projectRoles) {
-    detail(`project role ${rel} — project-specific, untouched`);
-  }
-  if (insp.dirty) {
-    detail(`worktree dirty (${insp.dirtyCount} path(s), ` +
-      'untracked included)');
-  }
-  // A write-mode application failure: partial writes are listed
-  // above as 'removed'; the error itself goes here and to stderr.
-  if (applied !== null && applied.err) {
-    detail('error: ' + firstLineOf(applied.err));
-  }
-  return lines;
-}
-
-// The harness's own registry entry is never a consumer: its
-// "central copies" ARE the central files, and migrating them
-// would delete the harness's own tooling. The exact-string match
-// is the fast path; the git-common-dir comparison (the
-// consumerRepoRoot convention) catches differently-spelled or
-// symlinked entries — and linked worktrees — that still resolve
-// to this very repository (review r1 fix: never trust spelling
-// alone with the self-migration branch).
-function updateHarnessCommonDir() {
-  const h = gitCommonDirOf(REPO_ROOT);
-  return h.commonDir !== undefined ? h.commonDir : null;
-}
-
-function updateIsHarnessEntry(repo, harnessCommon) {
-  if (repo === REPO_ROOT) return true;
-  if (harnessCommon === null) return false;
-  const c = gitCommonDirOf(repo);
-  return c.commonDir !== undefined && c.commonDir === harnessCommon;
-}
-
-// `--repo` selection (P12 task 5): resolve the named path to its
-// MAIN worktree root, reject a linked-worktree selection with the
-// main path named, and require an exact registry entry. Read-only
-// — a rejection never touches any repo, setting, or entry. A path
-// that is not a git repo falls back to itself (the exact-entry
-// requirement still applies); a path inside a repo resolves to
-// that repo's root, matching how registration keys entries.
-function updateResolveRepoSelection(repoFlag) {
-  const dir = path.resolve(repoFlag);
-  const run = (args) => spawnSync('git', args,
-    { cwd: dir, encoding: 'utf8' });
-  const gd = run(['rev-parse', '--path-format=absolute', '--git-dir']);
-  const cd = run(['rev-parse', '--path-format=absolute',
-    '--git-common-dir']);
-  if (gd.error || cd.error) {
-    const e = gd.error || cd.error;
-    return { err: `bee update: --repo ${repoFlag}: cannot run git in ` +
-      `${dir}: ${e.message}\n` };
-  }
-  if (gd.status !== 0 || cd.status !== 0) {
-    return { root: dir };
-  }
-  const commonDir = cd.stdout.trim();
-  const root = path.dirname(commonDir);
-  // git-dir ≠ common-dir: a linked worktree checkout. The
-  // outside-the-main-root path test catches worktrees the
-  // git-dir compare misses (paths inside the main root that are
-  // still separate checkouts).
-  if (gd.stdout.trim() !== commonDir ||
-      (dir !== root && !dir.startsWith(root + path.sep))) {
-    return {
-      refuse: `bee update: --repo ${repoFlag}: linked worktree — select ` +
-        `the main checkout (${root}) instead\n`,
-    };
-  }
-  return { root };
-}
-
-// Re-prefix the shared settings helper's report lines (their
-// wording is init-pinned) onto the update surface, one line each.
-function updateSettingsLines(text) {
-  return text.split('\n')
-    .filter((l) => l !== '')
-    .map((l) => `bee update: ${l.replace(/^bee init: /, '')}\n`)
-    .join('');
-}
-
-// Drive the full stage-B orchestration (P12 task 5): settings
-// refresh FIRST (task 2's shared helper — write mode registers,
-// check mode reports read-only, a fatal broken store stops
-// everything), then the harness registry entry's own
-// classification — current when its applied commit is already
-// HEAD, updated after write mode advances it; NEVER consumer
-// migration or a managed block (the task-4 skip stands, only the
-// reported state is new) — then the consumer loop (task 4's
-// engine) with the per-repo applied-commit advance on success
-// only, then a counts-first summary and one next-step line.
-// Exit table: write succeeds only when every selected entry is
-// current or updated; check succeeds for current and
-// would-update; review-required, blocked-dirty, missing, and
-// failed are blockers nonzero in BOTH modes. Registry mutations
-// go through the fresh-read helper — never an all-run snapshot —
-// and a missing path is never unregistered. Nothing here commits
-// or pushes a consumer, and no line ever claims a running agent
-// reloaded anything.
-function updateConsumers(head, machineFlag, repoFlag, settingsFlag,
-  mode) {
-  const dir = machineDirOf(machineFlag);
-  let entries;
-  try {
-    entries = readMachineRegistry(dir);
-  } catch (e) {
-    return { code: 1, count: 0, out: '',
-      err: `bee update: cannot read ${machineRegistryPath(dir)}: ` +
-        `${e.message}\n` };
-  }
-  // Selection first (read-only): a rejected --repo never reaches
-  // the settings refresh or any consumer — nothing is touched.
-  let selected = entries;
-  if (repoFlag !== undefined) {
-    const sel = updateResolveRepoSelection(repoFlag);
-    if (sel.err) return { code: 1, count: 0, out: '', err: sel.err };
-    if (sel.refuse) return { code: 1, count: 0, out: '', err: sel.refuse };
-    selected = entries.filter((e) => e.repo === sel.root);
-    if (selected.length === 0) {
-      return { code: 1, count: 0, out: '',
-        err: `bee update: --repo ${repoFlag}: no machine-registry ` +
-          `entry for ${sel.root} in ${machineRegistryPath(dir)}\n` };
-    }
-  }
-  // Settings refresh BEFORE consumer iteration. Fatal (broken
-  // store) stops everything — no writes past it. Check mode
-  // reports read-only: its non-fatal NOT-registered note lands on
-  // stderr without driving the consumer-driven exit status.
-  const settingsPath = settingsFlag
-    ? path.resolve(settingsFlag)
-    : path.join(os.homedir(), '.pi', 'agent', 'settings.json');
-  const reg = refreshSkillsRegistration(settingsPath, mode === 'check');
-  if (reg.fatal) {
-    return { code: 1, count: 0, out: '', err: updateSettingsLines(reg.err) };
-  }
-  let out = updateSettingsLines(reg.out);
-  let err = updateSettingsLines(reg.err);
-  if (selected.length === 0) {
-    out += 'bee update: 0 registered repos · nothing to update\n';
-    return { code: 0, count: 0, out, err };
-  }
-  // The harness repo is a registry entry but NOT a consumer: no
-  // migration, no managed block — only its own classification
-  // and (write mode) its applied-commit advance.
-  const harnessCommon = updateHarnessCommonDir();
-  const consumers = selected.filter(
-    (e) => !updateIsHarnessEntry(e.repo, harnessCommon));
-  const harnessEntries = selected.filter(
-    (e) => updateIsHarnessEntry(e.repo, harnessCommon));
-  const counts = new Map();
-  const tally = (cls) => counts.set(cls, (counts.get(cls) ?? 0) + 1);
-  const advanceEntry = (entry) => {
-    try {
-      updateMachineRegistryEntry(dir, entry.repo, head,
-        new Date().toISOString());
-      return null;
-    } catch (e) {
-      return `bee update: cannot update the registry entry for ` +
-        `${entry.repo} in ${machineRegistryPath(dir)}: ${e.message}\n`;
-    }
-  };
-  for (const entry of harnessEntries) {
-    const appliedShort = entry.commit === '-'
-      ? '-' : shortSha(entry.commit);
-    let cls;
-    if (entry.commit === head) {
-      cls = 'current';
-    } else if (mode === 'write') {
-      cls = 'updated';
-      const advErr = advanceEntry(entry);
-      if (advErr !== null) {
-        cls = 'failed';
-        err += advErr;
+        lines.push(`removed ${rel}`);
       }
     } else {
-      cls = 'would-update';
+      lines.push(`review-required ${rel} — ${m.cause} · remove it, ` +
+        `or declare it an explicit override in ` +
+        `.hivemind/config.toon`);
+      reviewCount++;
     }
-    tally(cls);
-    out += `bee update: ${entry.repo} — ${cls} · applied ` +
-      `${appliedShort} · central ${shortSha(head)}\n` +
-      'bee update:   harness checkout — no consumer migration or ' +
-      'managed block\n';
-  }
-  for (const entry of consumers) {
-    const insp = inspectConsumer(entry.repo);
-    let cls = consumerClassification(insp);
-    let applied = null;
-    // Write mode applies the safe changes unless the consumer is
-    // uninspectable or blocked-dirty (dirty + pending → NO
-    // consumer writes). Check mode never writes.
-    if (mode === 'write' && !insp.missing && !insp.err &&
-        !(insp.dirty && consumerPending(insp))) {
-      applied = migrateConsumer(entry.repo, insp);
-      if (applied.err) {
-        cls = 'failed';
-      } else if (cls === 'pending') {
-        cls = 'updated';
-      }
-    } else if (mode === 'check' && cls === 'pending') {
-      cls = 'would-update';
-    }
-    // The applied-commit advance: ONLY after the consumer's run
-    // completes cleanly (current, or updated after its changes) —
-    // review-required, blocked-dirty, missing, and failed leave
-    // the applied commit exactly where it was. An unexpected
-    // write failure already stopped this consumer (cls failed,
-    // partial writes named in its row) and the loop continues.
-    if (mode === 'write' && (cls === 'current' || cls === 'updated') &&
-        entry.commit !== head) {
-      const advErr = advanceEntry(entry);
-      if (advErr !== null) {
-        cls = 'failed';
-        err += advErr;
-      }
-    }
-    tally(cls);
-    if (insp.err) err += insp.err;
-    if (applied !== null && applied.err) err += applied.err;
-    out += consumerReport(entry, insp, cls, mode, applied, head)
-      .map((l) => `bee update: ${l}\n`).join('');
-  }
-  // Counts-first summary, then exactly one next-step line.
-  const ORDER = ['current', 'updated', 'would-update',
-    'review-required', 'blocked-dirty', 'missing', 'failed'];
-  const BLOCKERS = ['review-required', 'blocked-dirty', 'missing',
-    'failed'];
-  const parts = ORDER
-    .filter((c) => (counts.get(c) ?? 0) > 0)
-    .map((c) => `${counts.get(c)} ${c}`);
-  out += `bee update: ${selected.length} selected repo(s) — ` +
-    `${parts.join(' · ')}\n`;
-  const blockerList = BLOCKERS
-    .filter((c) => (counts.get(c) ?? 0) > 0);
-  if (blockerList.length > 0) {
-    const bparts = blockerList.map((c) => `${counts.get(c)} ${c}`);
-    out += `bee update: next — ${bparts.join(' · ')} — resolve the ` +
-      'named paths, then re-run\n';
-  } else if (mode === 'check' && (counts.get('would-update') ?? 0) > 0) {
-    out += `bee update: next — run bee update without --check to ` +
-      `apply ${counts.get('would-update')} pending update(s)\n`;
-  } else {
-    out += `bee update: next — re-verify any time with ` +
-      'bee update --check\n';
   }
   return {
-    code: blockerList.length > 0 ? 1 : 0,
-    count: consumers.length,
-    out, err,
+    code: check ? 0 : reviewCount > 0 ? 1 : 0,
+    out: lines.map((l) => l + '\n').join(''),
+    err: '',
+    reviewCount,
   };
-}
-
-// Stage B — the internal post-pull entry point (write mode):
-// refresh the settings, classify every selected entry with the
-// UPDATED code (the harness entry's own state included), apply
-// the safe consumer migrations, advance applied commits on
-// success, and summarize. It runs exactly once — only as the
-// guarded child of a successful stage A. Nothing here commits or
-// pushes a consumer.
-function updateStageB(machineFlag, repoFlag, settingsFlag) {
-  const headR = harnessGit(['rev-parse', 'HEAD']);
-  if (headR.status !== 0) {
-    return { code: 1, out: '',
-      err: `bee update: cannot read HEAD in ${REPO_ROOT}: ` +
-        `${firstOutputLine(headR)}\n` };
-  }
-  const head = headR.stdout.trim();
-  const rows = updateConsumers(head, machineFlag, repoFlag,
-    settingsFlag, 'write');
-  return {
-    code: rows.code,
-    out: `bee update: stage B — applying harness tooling at ` +
-      `${shortSha(head)} (marker ${UPDATE_STAGE_B_MARKER})\n` + rows.out,
-    err: rows.err,
-  };
-}
-
-// Write mode, stage A: the single harness write — git pull
-// --ff-only. A failed pull stops before stage B (nothing else has
-// run; settings, registry, consumers, and refs are untouched). On
-// success the UPDATED bin/bee.js is re-executed with the original
-// update flags plus the one-shot guard; the child's stdout/stderr
-// and exit status are forwarded verbatim.
-function updateStageA(rest, upstream) {
-  let out = `bee update: stage A — git pull --ff-only ` +
-    `(${upstream.name} → main)\n`;
-  let err = '';
-  const pull = spawnSync('git', ['pull', '--ff-only'],
-    { cwd: REPO_ROOT, encoding: 'utf8' });
-  out += pull.stdout ?? '';
-  err += pull.stderr ?? '';
-  if (pull.status !== 0) {
-    err += 'bee update: stage A failed — stopped before stage B\n';
-    return { code: 1, out, err };
-  }
-  out += 'bee update: stage A complete — re-executing the updated ' +
-    `${path.join(REPO_ROOT, 'bin', 'bee.js')} once for stage B\n`;
-  const child = spawnSync(process.execPath,
-    [path.join(REPO_ROOT, 'bin', 'bee.js'), 'update', ...rest],
-    { cwd: process.cwd(), encoding: 'utf8',
-      env: { ...process.env, [BEE_UPDATE_STAGE_B_ENV]: '1' } });
-  if (child.error) {
-    return { code: 1, out,
-      err: 'bee update: cannot re-execute the updated bee.js: ' +
-        `${child.error.message}\n` };
-  }
-  out += child.stdout ?? '';
-  err += child.stderr ?? '';
-  return { code: child.status ?? 1, out, err };
-}
-
-function cmdUpdate(rest) {
-  if (rest[0] === 'help') {
-    return { code: 0, out: UPDATE_USAGE, err: '' };
-  }
-  const f = flags(rest, {
-    check: { type: 'boolean' },
-    repo: { type: 'string' },
-    settings: { type: 'string' },
-    machine: { type: 'string' },
-  });
-  if (f.error) {
-    return updateUsageErr(f.error);
-  }
-  // --repo may be validated now (its full orchestration is a
-  // later task's): at minimum it must name an existing directory.
-  if (f.values.repo !== undefined) {
-    const p = path.resolve(f.values.repo);
-    let stat = null;
-    try { stat = fs.statSync(p); } catch { /* absent or worse */ }
-    if (stat === null || !stat.isDirectory()) {
-      return { code: 1, out: '',
-        err: `bee update: --repo ${f.values.repo}: not a directory (${p})\n` };
-    }
-  }
-  // The one-shot re-exec lands here: a guarded invocation skips
-  // stage A entirely (no guards, no pull, no re-exec) and calls
-  // stage B exactly once; the guard is consumed so nothing the
-  // child spawns can inherit it. No pull can ever run from here.
-  // A guarded child is never a check run (check mode returns
-  // before stage A ever spawns one), so --check here means a
-  // stray or forged guard: refuse — --check stays strictly
-  // read-only on every path (D2).
-  if (process.env[BEE_UPDATE_STAGE_B_ENV] === '1') {
-    delete process.env[BEE_UPDATE_STAGE_B_ENV];
-    if (f.values.check) {
-      return { code: 1, out: '',
-        err: 'bee update: refusing — internal stage-B guard set ' +
-          `on a --check invocation; unset ${BEE_UPDATE_STAGE_B_ENV}\n` };
-    }
-    return updateStageB(f.values.machine, f.values.repo,
-      f.values.settings);
-  }
-  // Guards first, both modes: every refusal lands before any
-  // settings, registry, consumer, or ref write.
-  const guards = updateHarnessGuards();
-  if (guards.err) {
-    return { code: 1, out: '', err: guards.err };
-  }
-  if (f.values.check) {
-    return updateCheckMode(guards.head, guards.upstream,
-      f.values.machine, f.values.repo, f.values.settings);
-  }
-  return updateStageA(rest, guards.upstream);
 }
 
 // ---- report (P9 task 4 — the keeper tracker, derived from

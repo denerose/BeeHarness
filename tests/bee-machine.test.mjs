@@ -5,15 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { run, updateMachineRegistryEntry } from '../bin/bee.js';
+import { run } from '../bin/bee.js';
 
-// Registry semantics (P12 task 2): commit is the LAST harness
-// version successfully applied; `commit -` is the explicit
-// unapplied marker. Consumers register through explicit --repo
-// temp repos; the live harness/settings/registry are never
-// touched. P12 task 5 adds the exported fresh-read mutation
-// helper: the update run's per-repo advance, proven in-process
-// (deterministic — no spawned CLI needed for the merge itself).
+// Registry semantics (rectification 2027-01-02): commit is the
+// harness HEAD the repo's init ran with; a legacy `commit -`
+// marker from retired tooling stays readable and is never
+// rewritten — only its keeper resolves it. Consumers register
+// through explicit --repo temp repos; the live
+// harness/settings/registry are never touched.
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -83,7 +82,7 @@ test('plain re-init leaves a registered consumer entry untouched', () => {
     before);
 });
 
-test('drifted consumer: DRIFTED — run bee update, commit unchanged', () => {
+test('drifted consumer: DRIFTED — harness moved, commit unchanged', () => {
   const dir = tmp();
   const machine = tmp();
   const sp = tmpSettings(dir);
@@ -97,25 +96,29 @@ test('drifted consumer: DRIFTED — run bee update, commit unchanged', () => {
   const r = run(['init', '--settings', sp, '--machine', machine,
     '--repo', repo]);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /DRIFTED — run bee update/);
+  assert.match(r.out,
+    /DRIFTED — harness moved since this repo's registration/);
   assert.ok(!r.out.includes('re-register'));
-  // init never advances the applied commit — only update does
+  // init never advances the registered commit — only a fresh
+  // registration writes one
   assert.equal(fs.readFileSync(regPath, 'utf8'), stale);
   // a third run is still drifted, still unchanged
   const r2 = run(['init', '--settings', sp, '--machine', machine,
     '--repo', repo]);
   assert.equal(r2.code, 0, r2.err);
-  assert.match(r2.out, /DRIFTED — run bee update/);
+  assert.match(r2.out,
+    /DRIFTED — harness moved since this repo's registration/);
   assert.equal(fs.readFileSync(regPath, 'utf8'), stale);
 });
 
-test('legacy central copies register as commit - (unapplied)', () => {
+test('legacy central copies: removed, registered at HEAD, in sync', () => {
   const dir = tmp();
   const machine = tmp();
   const sp = tmpSettings(dir);
   const repo = consumerRepo(dir);
   // legacy copies from a pre-P12 init: a central role, the README,
-  // and both generic templates
+  // and both generic templates — current central bytes, so every
+  // candidate matches and init removes them all
   fs.mkdirSync(path.join(repo, 'roles'));
   fs.copyFileSync(path.join(ROOT, 'roles', 'power-planner.md'),
     path.join(repo, 'roles', 'power-planner.md'));
@@ -132,62 +135,74 @@ test('legacy central copies register as commit - (unapplied)', () => {
   const r = run(['init', '--settings', sp, '--machine', machine,
     '--repo', repo]);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /legacy central copies \(4\) — bee update required/);
-  assert.match(r.out, /— registered .* @ - \(unapplied\)/);
+  for (const rel of ['roles/README.md', 'roles/power-planner.md',
+    '.hivemind/phases/TEMPLATE.md',
+    '.hivemind/designs/TEMPLATE.md']) {
+    assert.ok(r.out.includes(`removed ${rel}\n`),
+      `missing line: removed ${rel}`);
+    assert.ok(!fs.existsSync(path.join(repo, rel)),
+      `must be removed: ${rel}`);
+  }
+  assert.match(r.out, /in sync/);
   const lines = entryLines(machine);
   assert.equal(lines.length, 1);
-  assert.ok(lines[0].startsWith(`${repo} :: commit - :: `),
+  assert.ok(lines[0].startsWith(`${repo} :: commit ${headSha()} :: `),
     `entry: ${lines[0]}`);
-  // init never deletes or classifies anything — copies remain
-  assert.ok(fs.existsSync(path.join(repo, 'roles', 'power-planner.md')));
-  assert.ok(fs.existsSync(
-    path.join(repo, '.hivemind', 'designs', 'TEMPLATE.md')));
 });
 
-test('the unapplied marker round-trips: update-reachable, never in sync/DRIFTED', () => {
+test('legacy marker entries: reported, never rewritten', () => {
   const dir = tmp();
   const machine = tmp();
   const sp = tmpSettings(dir);
   const repo = consumerRepo(dir);
-  fs.mkdirSync(path.join(repo, 'roles'));
-  fs.copyFileSync(path.join(ROOT, 'roles', 'task-orc.md'),
-    path.join(repo, 'roles', 'task-orc.md'));
   run(['init', '--settings', sp, '--machine', machine, '--repo', repo]);
-  // the marker survives the store's reader: a later run sees the
-  // entry as prior state — exactly how `bee update` will reach it
+  // forge the retired tooling's marker into the entry — the store
+  // must keep reading it without ever rewriting it
+  const regPath = path.join(machine, 'registry.toon');
+  fs.writeFileSync(regPath, fs.readFileSync(regPath, 'utf8')
+    .replace(/commit [0-9a-f]+/, 'commit -'));
   const r = run(['init', '--check', '--settings', sp,
     '--machine', machine, '--repo', repo]);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /unapplied — bee update required/);
+  assert.match(r.out,
+    /unapplied — legacy marker \(update tooling retired\)/);
+  assert.match(r.out, /remove the entry to re-register/);
   assert.ok(!r.out.includes('in sync'));
   assert.ok(!r.out.includes('DRIFTED'));
-  // write mode does not un-mark it either — update owns that
+  // write mode does not rewrite it either — only its keeper does,
+  // by removing the entry so a later init re-registers
   const r2 = run(['init', '--settings', sp, '--machine', machine,
     '--repo', repo]);
   assert.equal(r2.code, 0, r2.err);
-  assert.match(r2.out, /unapplied — bee update required/);
+  assert.match(r2.out,
+    /unapplied — legacy marker \(update tooling retired\)/);
   assert.ok(entryLines(machine)[0]
     .startsWith(`${repo} :: commit - :: `));
 });
 
-test('legacy copies with an existing entry: no advance, update required', () => {
+test('legacy copies with an existing entry: removed, entry untouched', () => {
   const dir = tmp();
   const machine = tmp();
   const sp = tmpSettings(dir);
   const repo = consumerRepo(dir);
-  // registered copy-free first (applied = running head)…
+  // registered copy-free first (commit = running head)…
   run(['init', '--settings', sp, '--machine', machine, '--repo', repo]);
-  // …then legacy copies appear (an old checkout restored)
+  const before = fs.readFileSync(path.join(machine, 'registry.toon'),
+    'utf8');
+  // …then a legacy copy appears (an old checkout restored)
   fs.mkdirSync(path.join(repo, 'roles'));
   fs.copyFileSync(path.join(ROOT, 'roles', 'keeper-secretary.md'),
     path.join(repo, 'roles', 'keeper-secretary.md'));
   const r = run(['init', '--settings', sp, '--machine', machine,
     '--repo', repo]);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /legacy central copies \(1\) — bee update required/);
-  // the applied commit is neither advanced nor reset to -
-  assert.ok(entryLines(machine)[0]
-    .startsWith(`${repo} :: commit ${headSha()} :: `));
+  assert.ok(r.out.includes('removed roles/keeper-secretary.md\n'));
+  assert.ok(!fs.existsSync(
+    path.join(repo, 'roles', 'keeper-secretary.md')));
+  // the entry is neither advanced nor rewritten
+  assert.equal(
+    fs.readFileSync(path.join(machine, 'registry.toon'), 'utf8'),
+    before);
 });
 
 test('harness exception: the harness entry may advance on init', () => {
@@ -201,14 +216,15 @@ test('harness exception: the harness entry may advance on init', () => {
   assert.match(r.out,
     /harness repo — scaffolding \+ managed block skipped/);
   // forge drift; a re-init advances the harness entry back to head
-  // (not a consumer, no legacy migration)
+  // (not a consumer, no legacy copies)
   const regPath = path.join(machine, 'registry.toon');
   fs.writeFileSync(regPath, fs.readFileSync(regPath, 'utf8')
     .replace(/commit [0-9a-f]+/, 'commit 0000000'));
   const r2 = run(['init', '--settings', sp, '--machine', machine,
     '--repo', ROOT]);
   assert.equal(r2.code, 0, r2.err);
-  assert.match(r2.out, /DRIFTED — run bee update/);
+  assert.match(r2.out,
+    /DRIFTED — harness moved since this repo's registration/);
   assert.match(r2.out, /machine registry: .* — registered .* @ [0-9a-f]{7}/);
   assert.ok(entryLines(machine)[0].includes(`commit ${headSha()}`));
   // converged: in sync again
@@ -246,103 +262,3 @@ test('fresh registration keeps unrelated entries (read-modify-write)', () => {
   assert.ok(after.some((l) => l.startsWith(`${repo} ::`)));
 });
 
-// ---- updateMachineRegistryEntry (P12 task 5) ----------------------
-// The fresh-read merge seam: the update run holds its selection
-// snapshot from run start, but every per-repo advance re-reads
-// the real store immediately before merging and writing.
-
-const MACHINE_HEADER =
-  '# bee machine registry — one line per harnessed repo\n' +
-  '# repo :: <absolute path> :: commit <last harness version ' +
-  'successfully applied> :: <ISO date>\n' +
-  '# commit - :: unapplied — registered for bee update, not yet ' +
-  'migrated\n';
-
-function registryBytes(machine) {
-  return fs.readFileSync(path.join(machine, 'registry.toon'), 'utf8');
-}
-
-// The caller-side snapshot stand-in: what readMachineRegistry
-// handed the update run at selection time.
-function readRegistryEntries(machine) {
-  return registryBytes(machine).split('\n')
-    .filter((l) => l && !l.startsWith('#'))
-    .map((l) => {
-      const parts = l.split(' :: ');
-      return { repo: parts[0],
-        commit: parts[1].slice('commit '.length), date: parts[2] };
-    });
-}
-
-test('fresh-read merge: a stale snapshot never clobbers concurrent registrations', () => {
-  const machine = tmp();
-  const repoA = path.join(machine, 'repo-a');
-  const repoB = path.join(machine, 'repo-b');
-  fs.mkdirSync(machine, { recursive: true });
-  fs.writeFileSync(path.join(machine, 'registry.toon'),
-    MACHINE_HEADER +
-    `${repoA} :: commit aaaaaaa :: 2027-01-01T00:00:00+00:00\n`);
-  // the caller's all-run snapshot, read BEFORE the mutation
-  // (retained deliberately — the helper must never see it)
-  const staleSnapshot = readRegistryEntries(machine);
-  // a concurrent unrelated registration lands in the REAL store
-  // after the snapshot was taken
-  fs.appendFileSync(path.join(machine, 'registry.toon'),
-    `${repoB} :: commit bbbbbbb :: 2027-01-02T00:00:00+00:00\n`);
-  const r = updateMachineRegistryEntry(machine, repoA, 'ccccccc',
-    '2027-01-03T00:00:00+00:00');
-  assert.equal(r.changed, true);
-  // the unrelated entry survives; order is preserved (A stays
-  // first); the advanced entry carries its new commit + date
-  const lines = entryLines(machine);
-  assert.deepEqual(lines, [
-    `${repoA} :: commit ccccccc :: 2027-01-03T00:00:00+00:00`,
-    `${repoB} :: commit bbbbbbb :: 2027-01-02T00:00:00+00:00`,
-  ]);
-  // the stale snapshot itself is untouched (it was never a write
-  // source) — proof the write came from the fresh read
-  assert.deepEqual(staleSnapshot.map((e) => e.repo), [repoA]);
-});
-
-test('idempotent: an entry already at the target commit writes nothing', () => {
-  const machine = tmp();
-  const repoA = path.join(machine, 'repo-a');
-  fs.mkdirSync(machine, { recursive: true });
-  const before = MACHINE_HEADER +
-    `${repoA} :: commit ccccccc :: 2027-01-01T00:00:00+00:00\n`;
-  fs.writeFileSync(path.join(machine, 'registry.toon'), before);
-  const r = updateMachineRegistryEntry(machine, repoA, 'ccccccc',
-    '2027-09-09T00:00:00+00:00');
-  assert.equal(r.changed, false);
-  // byte-identical — not even the date moves
-  assert.equal(registryBytes(machine), before);
-});
-
-test('a genuinely absent entry appends instead of failing or unregistering', () => {
-  const machine = tmp();
-  const repoA = path.join(machine, 'repo-a');
-  const repoC = path.join(machine, 'repo-c');
-  fs.mkdirSync(machine, { recursive: true });
-  fs.writeFileSync(path.join(machine, 'registry.toon'),
-    MACHINE_HEADER +
-    `${repoA} :: commit aaaaaaa :: 2027-01-01T00:00:00+00:00\n`);
-  const r = updateMachineRegistryEntry(machine, repoC, 'ccccccc',
-    '2027-01-03T00:00:00+00:00');
-  assert.equal(r.changed, true);
-  const lines = entryLines(machine);
-  assert.deepEqual(lines, [
-    `${repoA} :: commit aaaaaaa :: 2027-01-01T00:00:00+00:00`,
-    `${repoC} :: commit ccccccc :: 2027-01-03T00:00:00+00:00`,
-  ]);
-});
-
-test('an empty/absent store starts from zero entries', () => {
-  const machine = tmp();
-  fs.mkdirSync(machine, { recursive: true });
-  const repoA = path.join(machine, 'repo-a');
-  const r = updateMachineRegistryEntry(machine, repoA, 'ccccccc',
-    '2027-01-03T00:00:00+00:00');
-  assert.equal(r.changed, true);
-  assert.deepEqual(entryLines(machine),
-    [`${repoA} :: commit ccccccc :: 2027-01-03T00:00:00+00:00`]);
-});
