@@ -86,6 +86,7 @@ checks:
     files: [docs/adoption.md]
 suite: node --test tests/*.test.mjs
 task-1: done 2027-01-02T22:25:25+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task1-verify-r2.md
+task-2: done 2027-01-02T22:34:12+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task2-verify-r2.md
 -->
 
 Corpus context (scripts/plan-census.sh over `.hivemind/plans` + `.hivemind/logbook`):
@@ -167,7 +168,7 @@ Task 1 notes: post-fix re-review WAIVED — fixes are the reviewer's own suggest
 <phase> [--note <one line>]` — the enforced content-not-instructions
 form
 
-- [ ] Step: add the `relay` subcommand to `cmdInbox`. It composes the
+- [x] Step: add the `relay` subcommand to `cmdInbox`. It composes the
   item text mechanically — the sender cannot inject gates, timing,
   or recipient state because the form is built from exactly three
   parts:
@@ -180,15 +181,17 @@ form
   nonexistent record exits nonzero: `relay: no such record <path>`.
   `--row` defaults to `-`. Nothing else is accepted: no positional
   free text beyond the note flag.
-- [ ] Step: usage block gains `bee inbox relay <addressee>
+- [x] Step: usage block gains `bee inbox relay <addressee>
   <record-path> [--row <phase>] [--note <line>] — content, never
   instructions: what, path, row`.
-- [ ] Step: tests (≥ 3): relay composes the exact three-part text;
+- [x] Step: tests (≥ 3): relay composes the exact three-part text;
   nonexistent record → exit nonzero; relay item shows in
   `list --for <addressee>` and is closable with `done --note
   <record>` (the resolver-closes flow).
-- [ ] Step: `node --test tests/bee-inbox.test.mjs` green; full suite green.
-- [ ] Commit: `inbox: relay subcommand with enforced form`
+- [x] Step: `node --test tests/bee-inbox.test.mjs` green; full suite green.
+- [x] Commit: `inbox: relay subcommand with enforced form`
+
+Task 2 notes: review r1 CHANGES-REQUESTED with one should-fix (unguarded storePathOf leaked an undefined error outside a repo) — fixed with the reviewer's own suggested two-liner + a regression test; fix-round verify r2 re-ran the suite; post-fix re-review WAIVED per the near-verbatim rule.
 
 ## Task 3: `bee level` — read and validate only
 
