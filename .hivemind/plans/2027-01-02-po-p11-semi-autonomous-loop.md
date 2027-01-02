@@ -85,6 +85,7 @@ checks:
     expect: exit 0
     files: [docs/adoption.md]
 suite: node --test tests/*.test.mjs
+task-1: done 2027-01-02T22:25:25+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task1-verify-r2.md
 -->
 
 Corpus context (scripts/plan-census.sh over `.hivemind/plans` + `.hivemind/logbook`):
@@ -114,7 +115,7 @@ both.
 **Provides:** `bee inbox take <id>`; `bee inbox edit <id> --text
 <text>`; `bee inbox list --for <role>` writes nothing (pure read)
 
-- [ ] Step: spike — read the current `--for` implementation in
+- [x] Step: spike — read the current `--for` implementation in
   `inboxList` (~1848; the marking writes `it.state = 'taken'` AND
   `it.taken = <stamp>` at ~1909) and the `taken`/`state` fields in
   `INBOX_FIELDS`. Confirm the state machine: `state: open → taken →
@@ -122,7 +123,7 @@ both.
   `open` and `done` are read), and old stores carry `state: taken`
   items. `take` (below) must set BOTH the field and `state: 'taken'`,
   preserving the documented machine.
-- [ ] Step: make `list --for` a pure read — remove the taken-marking
+- [x] Step: make `list --for` a pure read — remove the taken-marking
   side effect entirely (the state+field write at ~1909). The `taken`
   field STAYS in `INBOX_FIELDS` and on items (old stores carry it;
   `take` writes it — step below). Update the now-false `--for` usage
@@ -130,17 +131,17 @@ both.
   open items taken (no claim command this phase)") to the new truth,
   e.g. `--for <addressee>  filter by addressee; a pure read (claim
   with bee inbox take <id>)`.
-- [ ] Step: add `bee inbox take <id>` — sets `taken: <ISO date>` on
+- [x] Step: add `bee inbox take <id>` — sets `taken: <ISO date>` on
   an `open` item; error on unknown id, on already-done, on
   already-taken (message names who holds it by date, not by role —
   the store has no role on `taken`). Usage line added to the inbox
   usage block.
-- [ ] Step: add `bee inbox edit <id> --text <text>` — allowed ONLY on
+- [x] Step: add `bee inbox edit <id> --text <text>` — allowed ONLY on
   an `open` item with `taken: -` (unread): updates `text`, bumps
   `opened` date. Error messages: done item → `edit: <id> is done —
   closed items do not edit`; taken item → `edit: <id> is taken
   (<date>) — resolve or re-file instead`.
-- [ ] Step: tests in `tests/bee-inbox.test.mjs` — minimum 6 new:
+- [x] Step: tests in `tests/bee-inbox.test.mjs` — minimum 6 new:
   (a) `--for` read leaves `taken: -` and the store byte-identical;
   (b) `take` sets the date AND `state: taken`, and is
   idempotent-error on second take;
@@ -151,9 +152,11 @@ both.
   (~line 261) becomes the pure-read assertion (a); "list --for
   --check withholds the stamp" (~line 277) asserts `--check` writes
   nothing and take does the stamping.
-- [ ] Step: run `node --test tests/bee-inbox.test.mjs` — all green;
+- [x] Step: run `node --test tests/bee-inbox.test.mjs` — all green;
   then full suite `npm test` — all green.
-- [ ] Commit: `inbox: pure-read --for, add take and edit`
+- [x] Commit: `inbox: pure-read --for, add take and edit`
+
+Task 1 notes: post-fix re-review WAIVED — fixes are the reviewer's own suggested one-liners applied near-verbatim (take/edit message completion, state-open guard); fix-round verify r2 re-ran the suite the reviewer probed (445/445). Also dropped one bogus r1-adjacent verify entry written from the wrong worktree (main checkout cwd slip), replaced by r2.
 
 ## Task 2: relay form — `bee inbox relay`
 
