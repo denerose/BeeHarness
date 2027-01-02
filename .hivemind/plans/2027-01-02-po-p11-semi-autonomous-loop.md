@@ -88,6 +88,8 @@ suite: node --test tests/*.test.mjs
 task-1: done 2027-01-02T22:25:25+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task1-verify-r2.md
 task-2: done 2027-01-02T22:34:12+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task2-verify-r2.md
 task-3: done 2027-01-02T22:42:32+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task3-verify-r2.md
+task-4: done 2027-01-02T22:45:09+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task4-verify-r2.md
+task-5: done 2027-01-02T23:02:08+11:00 by bee record: /home/saphron/BeeHarness-task-inbox-lifecycle/.hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task5-verify-r1.md
 -->
 
 Corpus context (scripts/plan-census.sh over `.hivemind/plans` + `.hivemind/logbook`):
@@ -238,7 +240,7 @@ Task 3 notes: review r1 CHANGES-REQUESTED — must-fix usage-line placement (lev
 **Provides:** `bee dispatch <task-type>`, `bee dispatch list`,
 `bee dispatch check`; the DISPATCHES table constant later tasks cite
 
-- [ ] Step: constant table (verbatim from the dispatch design —
+- [x] Step: constant table (verbatim from the dispatch design —
   primary, thinking option, backup; backup provider differs from
   primary; backup used once, only on primary unavailability):
   ```js path=bin/bee.js
@@ -257,7 +259,7 @@ Task 3 notes: review r1 CHANGES-REQUESTED — must-fix usage-line placement (lev
                    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
   };
   ```
-- [ ] Step: `bee dispatch <task-type>` prints
+- [x] Step: `bee dispatch <task-type>` prints
   `bee dispatch: <type> · model <primary> · thinking <t> · backup
   <backup> (once, only on primary unavailability)`; unknown type →
   exit 1 listing the six valid types. `bee dispatch list` prints all
@@ -266,18 +268,18 @@ Task 3 notes: review r1 CHANGES-REQUESTED — must-fix usage-line placement (lev
   provider prefix differs from primary's) and prints
   `bee dispatch: check — 6 type(s) ok` exit 0; any failure names the
   type and exits 1.
-- [ ] Step: classify the Paseo spawn credit error for callers:
+- [x] Step: classify the Paseo spawn credit error for callers:
   export a helper `isCreditExhausted(errText)` — true when the text
   matches `/out of credit|insufficient (credit|quota)|402/i` — so
   the loop skills' retry rule (task 8) has one deterministic test.
-- [ ] Step: tests (≥ 4): each subcommand's exact output shape; unknown
+- [x] Step: tests (≥ 4): each subcommand's exact output shape; unknown
   type exits 1; `check` passes on the shipped table; a corrupted
   table (test mutates nothing — instead assert `check` logic via a
   second fixture table if the function takes one, else skip; the
   shipped table passing IS the contract) ; `isCreditExhausted`
   matches the three shapes and rejects ordinary failures.
-- [ ] Step: `node --test tests/bee-dispatch.test.mjs` green; full suite green.
-- [ ] Commit: `add bee dispatch model allowlist`
+- [x] Step: `node --test tests/bee-dispatch.test.mjs` green; full suite green.
+- [x] Commit: `add bee dispatch model allowlist`
 
 ## Task 5: `bee ping <role>` — resolution + self-identifying send
 
@@ -286,14 +288,14 @@ Task 3 notes: review r1 CHANGES-REQUESTED — must-fix usage-line placement (lev
 **Depends on:** task 1 (relay items exist to point at)
 **Provides:** `bee ping <role> <inbox-id>`
 
-- [ ] Step: spike — read `docs/research/paseo-session-messaging.md`
+- [x] Step: spike — read `docs/research/paseo-session-messaging.md`
   for the exact `paseo` CLI surface installed on this machine
   (`paseo ls --json`, `send --prompt-file`, `run`, steer-by-default
   semantics). Confirm flag names against `paseo --help` output —
   the research doc is from 2026-11-01; the implementation follows
   the installed binary, and any drift is recorded in the task's
   commit message.
-- [ ] Step: `cmdPing(role, id)`: resolve the role to a peer — accept
+- [x] Step: `cmdPing(role, id)`: resolve the role to a peer — accept
   the role names (`power-planner`, `project-orchestrator`,
   `keeper-secretary`) and their Paseo labels; resolution runs
   `paseo ls --json` (spawned, parsed). Self-identification: `--from
@@ -314,14 +316,18 @@ Task 3 notes: review r1 CHANGES-REQUESTED — must-fix usage-line placement (lev
   interrupt; installed paseo 0.23.3 supports `--behavior`). Print
   the send result line. `--from <role>` overrides self-
   identification (for the keeper-relayed case).
-- [ ] Step: tests (≥ 3, no live Paseo in CI): resolution failure path
+- [x] Step: tests (≥ 3, no live Paseo in CI): resolution failure path
   with a stubbed `paseo` on PATH (a fixture script that exits 1 →
   the no-session message); prompt-file composition (stub captures
   argv, test asserts the file's first line names the sender and the
   id); successful send path via the stub printing a fake send
   confirmation.
-- [ ] Step: `node --test tests/bee-ping.test.mjs` green; full suite green.
-- [ ] Commit: `add bee ping relay sender`
+- [x] Step: `node --test tests/bee-ping.test.mjs` green; full suite green.
+- [x] Commit: `add bee ping relay sender`
+
+Task 5 notes: review r1 CHANGES-REQUESTED — blocking: the no-paseo test prepended PATH instead of replacing it, so on a shell with ~/.local/bin it reached the REAL daemon and could send a real steer (fixed: PATH replaced); should-fixes all applied from the reviewer's own suggestions (--no-wait on send; closed/archived sessions filtered before first-match; separator-normalized matching so "Keeper Secretary" names resolve against the hyphenated needle — real paseo 0.23.3 has no label field, names carry roles; --machine documented in usage; self-ID resolves git toplevel; orphaned isCreditExhausted comment moved). Default machine-dir write judged acceptable per the plan's <machineDirOf()> spec. Its genuine verify record lives on the task branch (worktree .hivemind/logbook/task5-verify-r1.md) and reaches main at merge.
+
+PROCESS INCIDENT (all tasks, recorded honestly): every earlier verify record for tasks 1-5 in main was a wrong-worktree run — `--plan ../BeeHarness/...` pointed bee verify at main's tree, so even the PASS records tested main's code, not the task work. All five tasks re-verified in the worktree with the worktree-relative plan path (r1 records, committed on the task branch); main-checkout verify records deleted as false evidence. Task 4's review blocking item was this same record incident — code itself clean.
 
 ## Task 6: init detects `bee` off PATH
 
