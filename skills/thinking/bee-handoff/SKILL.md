@@ -18,18 +18,24 @@ Confirm this is a same-role refresh the role file's continuity
 law permits. Where the role's law says delegate-harder or
 crash-recovery-only, that law wins over this skill: say so and
 stop — a handoff the role's law forbids is not this skill's
-to write.
+to write. A keeper-directed compaction is not such a handoff:
+the pair serves real context breaks, and a keeper-directed
+pause is one of them.
 
 ## The handoff file
 
 One file per role, named for the role:
 `<repo-root>/.pi/handoff-<role>.md` (find the repo root with
 `git rev-parse --show-toplevel`). The role is whoever this session
-runs as — read it from the session memory or the role file, never
-guess it from the work's shape — and read the role file before
-writing, with `bee role show <role>` (role law resolves through
-the CLI, never an assumed copy in the repo): where it pins the
-handoff's path or adds sections, the role file wins.
+runs as — read it from the session memory, the keeper's
+direction, or the role file, never guess it from the work's
+shape — and read the role file before writing, with
+`bee role show <role>` (role law resolves through the CLI,
+never an assumed copy in the repo): where it pins the handoff's
+path or adds sections, the role file wins. The `bee` CLI ships
+in the harness checkout that ships this skill: when bare `bee`
+is not on PATH, run `node <that-checkout>/bin/bee.js` instead —
+this skill's own folder lives in that checkout.
 
 If a previous handoff exists, read it whole before writing: keep
 what still matters, update what changed, drop what closed — when
@@ -68,10 +74,12 @@ order.
    half-finished.
 3. **Boot sequence** — what the successor reads, in order: this
    handoff, then the memory and status surfaces the repo's rules
-   name, then the rules files themselves: the root rules file and
-   the glossary (repo-local), and the role file — read with `bee
-   role show <role>`, resolved through the CLI, never an assumed
-   repo copy. A cold reader follows this list and nothing else.
+   name, then the rules files themselves: the root rules file
+   (AGENTS.md) and the glossary (the harness's skills/GLOSSARY.md,
+   sibling of this skill's folder), and the role file — read with
+   `bee role show <role>`, resolved through the CLI, never an
+   assumed repo copy. A cold reader follows this list and nothing
+   else.
 4. **Environment notes** — anything non-obvious about the setup:
    odd tool behavior, flags that matter, work the repo shows that
    the conversation never mentioned. Nothing to say means say
@@ -90,9 +98,10 @@ File paths over prose wherever a path will do.
 Two steps end the ritual, in order:
 
 1. **Memory sync** — bring the session memory current with what
-   the handoff says (the role's rules name the file; a role
-   without one skips this step). The ritual is not done until
-   this is done.
+   the handoff says (the role's rules name the file; a role whose
+   rules name no memory file skips this step, and a named file
+   that does not yet exist is created with its standing
+   sections). The ritual is not done until this is done.
 2. **Hand over the wake prompt** — give the keeper the fenced
    block from the handoff, paste-ready, with where the handoff was
    saved and a one-line state summary. This is the ritual's last

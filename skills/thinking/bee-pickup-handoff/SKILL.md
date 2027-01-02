@@ -29,10 +29,16 @@ skimming a handoff re-creates the context loss it exists to
 prevent. Then follow its boot sequence exactly: it names the
 memory and status surfaces and law files to read, in order. A
 handoff that names no boot sequence gets the default: this
-handoff, then the role file — read it with `bee role show
-<role>`; role law resolves through the CLI, never an assumed
-copy in the repo — then the memory and status surfaces it names.
-The working-mode section binds immediately —
+handoff, then the memory and status surfaces the repo's rules
+name, then the rules files themselves — the root rules file
+(AGENTS.md), the glossary, and the role file — read with
+`bee role show <role>`; role law resolves through the CLI, never
+an assumed copy in the repo. The `bee` CLI ships in the harness
+checkout that ships this skill: when bare `bee` is not on PATH,
+run `node <that-checkout>/bin/bee.js` instead — this skill's own
+folder lives in that checkout. A role file may pin a different
+handoff path; where it does, that path wins. The working-mode
+section binds immediately —
 its style rules apply to you now, not your defaults, and a
 conversation resumed mid-thread continues in that thread's style,
 not as a formal restart.
@@ -40,19 +46,23 @@ not as a formal restart.
 ## Re-read the law that changed
 
 Law may have moved since the handoff was written — law here means
-the repo's standing rules: the root rules file, the glossary, and
-the role file. Get the handoff's own date with
+the repo's standing rules: the root rules file (AGENTS.md), the
+glossary, and the role file. Get the handoff's own date with
 `git log -1 --format=%cd -- <repo-root>/.pi/handoff-<role>.md`,
 then check the repo-local files for changes since with
 `git log --since=<date> -- <path>`, and re-read whatever moved.
 The role file is read through the CLI, never an assumed repo
-copy: `bee role path <role>` names where it resolves, and `bee
-role show <role>` re-reads it. A handoff file with no commit
-history means the date is unknown — treat every law file as
-changed and re-read them all. The handoff
-describes the work; the law describes how work is done. When they
-disagree, the law wins and the drift gets named in your first
-reply.
+copy: `bee role path <role>` names where it resolves, and
+`bee role show <role>` re-reads it. Law that resolves into the
+harness checkout — the glossary, a central role — lives in a
+different repo than the handoff: re-read it rather than
+diffing it. A handoff file with no reliable history — untracked
+(the usual case; handoff paths are often gitignored), or last
+tracked before the file on disk was written — means the date is
+unknown; treat every law file as changed and re-read them all.
+The handoff describes the work; the law describes how work is
+done. When they disagree, the law wins and the drift gets named
+in your first reply.
 
 ## Verify against the repo
 
