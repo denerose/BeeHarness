@@ -122,6 +122,10 @@ usage:
 
   --check   never write; report what would happen
 
+roles and templates resolve from the harness in place — no
+central copies land in a consuming repo; bee update pulls the
+harness and re-applies its tooling to the registered repos.
+
 per-subcommand reference: bee inbox help
 `;
 
@@ -4452,9 +4456,10 @@ commands:
   status [--full]   every doc: name · state · phase; flags drift
                     (content changed after pick-up); --full adds
                     hash + merge. Bare 'bee design' = status.
-  new "<title>"     copy the designs TEMPLATE to
-                    designs/YYYY-MM-DD-<slug>.md with title + date
-                    filled (machine block starts live); refuses to
+  new "<title>"     create designs/YYYY-MM-DD-<slug>.md from
+                    the resolved TEMPLATE (central, or the repo's
+                    explicit override) with title + date filled
+                    (machine block starts live); refuses to
                     overwrite an existing doc
   pick-up …         snapshot-commit the doc (force-add), then
                     stamp picked-up + phase + frozen hash; only live
@@ -5801,7 +5806,7 @@ inbox :: the store of items waiting on someone: add · list · show · done :: -
 TOON :: token-oriented notation: the token-lean, line-oriented store format agents read :: -
 handoff :: same role, fresh context: handoff file plus a wake prompt for the keeper :: -
 relay :: context between different roles: gated (keeper-passed) or ambient (shared surfaces) :: -
-role :: a named agent spec in roles/: mandate plus attributes; assumed by direction, never inferred :: -
+role :: a named agent spec: mandate plus attributes; assumed by direction, never inferred; listed with bee role list, read with bee role show :: -
 skill :: a procedure: how a class of work gets done; skills stay role-agnostic :: -
 `;
 

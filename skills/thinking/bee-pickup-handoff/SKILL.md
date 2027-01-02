@@ -29,8 +29,10 @@ skimming a handoff re-creates the context loss it exists to
 prevent. Then follow its boot sequence exactly: it names the
 memory and status surfaces and law files to read, in order. A
 handoff that names no boot sequence gets the default: this
-handoff, then the role's rules files, then the memory and status
-surfaces they name. The working-mode section binds immediately —
+handoff, then the role file — read it with `bee role show
+<role>`; role law resolves through the CLI, never an assumed
+copy in the repo — then the memory and status surfaces it names.
+The working-mode section binds immediately —
 its style rules apply to you now, not your defaults, and a
 conversation resumed mid-thread continues in that thread's style,
 not as a formal restart.
@@ -38,13 +40,16 @@ not as a formal restart.
 ## Re-read the law that changed
 
 Law may have moved since the handoff was written — law here means
-the repo's standing rules: the root rules file, the role files,
-the glossary. Get the handoff's own date with
+the repo's standing rules: the root rules file, the glossary, and
+the role file. Get the handoff's own date with
 `git log -1 --format=%cd -- <repo-root>/.pi/handoff-<role>.md`,
-then check those files for changes since with
-`git log --since=<date> -- <path>`, and re-read whatever moved. A
-handoff file with no commit history means the date is unknown —
-treat every law file as changed and re-read them all. The handoff
+then check the repo-local files for changes since with
+`git log --since=<date> -- <path>`, and re-read whatever moved.
+The role file is read through the CLI, never an assumed repo
+copy: `bee role path <role>` names where it resolves, and `bee
+role show <role>` re-reads it. A handoff file with no commit
+history means the date is unknown — treat every law file as
+changed and re-read them all. The handoff
 describes the work; the law describes how work is done. When they
 disagree, the law wins and the drift gets named in your first
 reply.
@@ -72,7 +77,8 @@ carries — questions are for new decisions.
 ## Judgment kept
 
 The commands are named inline (pull --rebase, git log, git
-status); the judgment this skill keeps: what counts as drift worth
+status, bee role path/show); the judgment this skill keeps: what
+counts as drift worth
 naming, what verified state means for the first move, and where a
 discrepancy is a stop-and-ask rather than an adjustment.
 

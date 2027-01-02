@@ -280,6 +280,12 @@ const SEEDED_BEE_LOOP_LINE =
 const SEEDED_KEEPER_LINE =
   'keeper :: the human owner; final authority on every decision ' +
   'that matters :: -';
+// P12 task 7: the seeded role text names the CLI surfaces —
+// roles resolve centrally, never copied consumer roles
+const SEEDED_ROLE_LINE =
+  'role :: a named agent spec: mandate plus attributes; assumed ' +
+  'by direction, never inferred; listed with bee role list, read ' +
+  'with bee role show :: -';
 
 test('green-fields: glossary.toon seeded with the core terms (D10)', () => {
   const dir = tmp();
@@ -300,6 +306,8 @@ test('green-fields: glossary.toon seeded with the core terms (D10)', () => {
     'missing bee-loop line verbatim');
   assert.ok(store.includes(SEEDED_KEEPER_LINE + '\n'),
     'missing keeper line verbatim');
+  assert.ok(store.includes(SEEDED_ROLE_LINE + '\n'),
+    'missing role line verbatim (names bee role list/show)');
 });
 
 test('init: seeded glossary.toon is never re-seeded (D10)', () => {
@@ -375,4 +383,43 @@ test('managed block: update refreshes a stale block, outside bytes preserved', (
   assert.equal(r2.code, 0, r2.err);
   assert.match(r2.out, /managed block: current/);
   assert.equal(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), after);
+});
+
+// ---- central-tooling docs links (P12 task 7) ------------------------
+// The shipped user-facing surfaces must point at the CLI: update
+// instructions center on bee update (never a re-run of bee init
+// to re-register), role guidance resolves through bee role, the
+// handoff pair reads role law through the CLI.
+
+test('adoption doc: update via bee update, central roles, no re-register', () => {
+  const root = path.resolve(TESTS_DIR, '..');
+  const adoption = fs.readFileSync(
+    path.join(root, 'docs', 'adoption.md'), 'utf8');
+  assert.match(adoption, /bee update \[--check\] \[--repo <path>\]/);
+  assert.ok(!adoption.includes('re-run `bee init`'),
+    'update must not tell consumers to re-run bee init');
+  assert.match(adoption, /bee role list/);
+  assert.match(adoption, /bee role show <name>/);
+  assert.match(adoption, /role-overrides :: <name>/);
+  assert.match(adoption, /template-overrides :: design/);
+  assert.match(adoption, /commit -/);
+  assert.match(adoption, /never commits or pushes a consumer/);
+});
+
+test('shipped guidance and handoff skills resolve role law through the CLI', () => {
+  const root = path.resolve(TESTS_DIR, '..');
+  const read = (rel) => fs.readFileSync(path.join(root, ...rel), 'utf8');
+  const howto = read(['docs', 'guidance', 'how-to-be-a-bee.md']);
+  assert.match(howto, /bee role list/);
+  assert.match(howto, /bee role show <name>/);
+  for (const rel of [
+    ['skills', 'thinking', 'bee-pickup-handoff', 'SKILL.md'],
+    ['skills', 'thinking', 'bee-handoff', 'SKILL.md'],
+  ]) {
+    const skill = read(rel);
+    assert.match(skill, /bee role show/, rel.join('/') +
+      ' must read role law through bee role show');
+    assert.match(skill, /never an assumed\s+(repo\s+)?copy/,
+      rel.join('/') + ' must not assume a consumer role copy');
+  }
 });
