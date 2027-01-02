@@ -205,16 +205,23 @@ function tildeForm(p) {
     : p;
 }
 
-// ---- machine store (P6, task 1) -------------------------------------
+// ---- machine store (P6, task 1; P12 task 2 semantics) ----------
 // One registry per machine dir (default ~/.bee), keyed by absolute
-// repo path; entries pin the harness commit at registration (D3).
-// Drift (registered commit vs REPO_ROOT head) is informational on
+// repo path. `commit` is the LAST HARNESS VERSION SUCCESSFULLY
+// APPLIED to that repo: a plain `bee init` never advances a
+// consumer's applied commit — `bee update` does, after its
+// migrations succeed. `commit -` is the explicit unapplied marker:
+// the repo is registered so update can reach it, but no version
+// has been applied yet (legacy central copies awaiting migration).
+// Drift (applied commit vs REPO_ROOT head) is informational on
 // every init run — exit code unchanged; --check reports only.
 
 const MACHINE_REGISTRY_HEADER =
   '# bee machine registry — one line per harnessed repo\n' +
-  '# repo :: <absolute path> :: commit <sha at registration> :: ' +
-  '<ISO date>\n';
+  '# repo :: <absolute path> :: commit <last harness version ' +
+  'successfully applied> :: <ISO date>\n' +
+  '# commit - :: unapplied — registered for bee update, not yet ' +
+  'migrated\n';
 
 function machineDirOf(v) {
   return v ? path.resolve(v) : path.join(os.homedir(), '.bee');
@@ -263,12 +270,20 @@ function shortSha(sha) {
   return sha.slice(0, 7);
 }
 
-// Runs after the skills-registration step in both modes. Write mode
-// ensures this repo's entry (update-in-place, never a duplicate);
-// check mode reports only. Drift never changes the exit code — only
-// a structured failure (harness commit unread) does. Keyed by the
-// resolved consumer repo root (task 2's --repo seam; cwd default).
-function machineStoreReport(machineFlag, check, repo) {
+// Runs after the skills-registration step in both modes. Write
+// mode (P12 task 2): a genuinely new copy-free registration
+// records the running harness HEAD; a legacy consumer (central
+// copies present, per task 1's enumerator) registers `commit -`
+// so update can reach it; an existing applied commit is NEVER
+// advanced by init — drift says "run bee update", and update
+// advances it after its migrations succeed. The harness repo's
+// own entry is the exception: not a consumer, no legacy
+// migration, so it may advance. Init never deletes or
+// classifies anything — it only reports. Drift never changes the
+// exit code; only a structured failure (harness commit unread,
+// bad consumer config) does. Keyed by the resolved consumer repo
+// root (task 2's --repo seam; cwd default).
+function machineStoreReport(machineFlag, check, consumer) {
   const dir = machineDirOf(machineFlag);
   const headR = spawnSync('git', ['rev-parse', 'HEAD'],
     { cwd: REPO_ROOT, encoding: 'utf8' });
@@ -281,34 +296,63 @@ function machineStoreReport(machineFlag, check, repo) {
     };
   }
   const head = headR.stdout.trim();
+  const repo = consumer.root;
+  // Legacy detection, consumers only: the harness repo holds the
+  // central files themselves — never a migration candidate.
+  let legacyPaths = [];
+  if (!consumer.harness) {
+    const legacy = legacyCentralCopyPaths(repo);
+    if (legacy.err) {
+      return { code: 1, out: '', err: 'bee init: ' + legacy.err };
+    }
+    legacyPaths = legacy.paths;
+  }
+  const hasLegacy = legacyPaths.length > 0;
   const entries = readMachineRegistry(dir);
   const prior = entries.find((e) => e.repo === repo);
   let out = '';
   if (prior !== undefined) {
-    out += prior.commit === head
-      ? `bee init: harness ${shortSha(prior.commit)} · head ` +
-        `${shortSha(head)} · in sync\n`
-      : `bee init: harness ${shortSha(prior.commit)} · head ` +
-        `${shortSha(head)} · DRIFTED (pull + bee init to re-register)\n`;
+    // The unapplied marker is its own state — never "in sync",
+    // never "DRIFTED": update must reach it, not a re-registration.
+    out += prior.commit === '-'
+      ? `bee init: harness - · head ${shortSha(head)} · ` +
+        `unapplied — bee update required\n`
+      : prior.commit === head
+        ? `bee init: harness ${shortSha(prior.commit)} · head ` +
+          `${shortSha(head)} · in sync\n`
+        : `bee init: harness ${shortSha(prior.commit)} · head ` +
+          `${shortSha(head)} · DRIFTED — run bee update\n`;
+  }
+  if (hasLegacy) {
+    out += `bee init: legacy central copies (${legacyPaths.length}) ` +
+      `— bee update required\n`;
   }
   if (!check) {
-    const entry = { repo, commit: head, date: new Date().toISOString() };
-    const next = [...entries];
-    const at = next.findIndex((e) => e.repo === repo);
-    if (at === -1) {
-      next.push(entry);
-    } else {
-      next[at] = entry;
-    }
-    writeMachineRegistry(dir, next);
-    out += `bee init: machine registry: ${machineRegistryPath(dir)} ` +
-      `— registered ${repo} @ ${shortSha(head)}\n`;
     if (prior === undefined) {
-      // A fresh registration is in sync by construction — say so,
-      // so drift reporting doesn't wait for the second run.
-      out += `bee init: harness ${shortSha(head)} · head ` +
-        `${shortSha(head)} · in sync\n`;
+      const entry = hasLegacy
+        ? { repo, commit: '-', date: new Date().toISOString() }
+        : { repo, commit: head, date: new Date().toISOString() };
+      writeMachineRegistry(dir, [...entries, entry]);
+      out += `bee init: machine registry: ${machineRegistryPath(dir)} ` +
+        `— registered ${repo} @ ` +
+        `${hasLegacy ? '- (unapplied)' : shortSha(head)}\n`;
+      if (!hasLegacy) {
+        // A fresh registration is in sync by construction — say so,
+        // so drift reporting doesn't wait for the second run.
+        out += `bee init: harness ${shortSha(head)} · head ` +
+          `${shortSha(head)} · in sync\n`;
+      }
+    } else if (consumer.harness) {
+      // Harness exception: its entry may advance on init.
+      const entry = { repo, commit: head, date: new Date().toISOString() };
+      const next = [...entries];
+      next[next.findIndex((e) => e.repo === repo)] = entry;
+      writeMachineRegistry(dir, next);
+      out += `bee init: machine registry: ${machineRegistryPath(dir)} ` +
+        `— registered ${repo} @ ${shortSha(head)}\n`;
     }
+    // A registered consumer's entry is left untouched: only
+    // `bee update` advances (or un-marks) an applied commit.
   } else if (prior === undefined) {
     out += `bee init: machine store: not registered ` +
       `(run without --check to add ${repo})\n`;
@@ -393,12 +437,17 @@ const MANAGED_START = '<!-- bee:managed:start -->';
 const MANAGED_END = '<!-- bee:managed:end -->';
 const MANAGED_BLOCK = [
   MANAGED_START,
-  '<!-- BeeHarness managed section — regenerated by `bee init`; ' +
-    'everything outside these fences is the project\'s own. -->',
+  '<!-- BeeHarness managed section — regenerated by `bee init` ' +
+    'and `bee update`; everything outside these fences is the ' +
+    'project\'s own. -->',
   '- This project runs BeeHarness. Vocabulary: ' +
     '`bee glossary <term>` · `bee glossary` lists all.',
   '- Guidance: `bee guidance list` for topics, ' +
     '`bee guidance show <topic>` to read one.',
+  '- Roles: `bee role list` to list them, `bee role show <name>` ' +
+    'to read one — they live in the harness, not in this repo.',
+  '- Updates: `bee update` applies the current harness tooling ' +
+    'to this repo.',
   MANAGED_END,
 ].join('\n');
 
@@ -488,6 +537,10 @@ function ensureManagedBlock(repoRoot, check) {
 // exists:/scaffolded (write mode), exists:/would scaffold (--check,
 // which writes nothing). The harness-repo skip replaces every
 // per-item line (decision 2; registry + drift already ran above).
+// Copy-free since P12 task 2: no central role files and no generic
+// TEMPLATE.md copies land in the consumer — roles and templates
+// resolve centrally (task 1); only THIS project's phase list is
+// created, from the resolved phase template.
 function scaffoldReport(consumer, check) {
   if (consumer.harness) {
     return { code: 0,
@@ -497,23 +550,18 @@ function scaffoldReport(consumer, check) {
           'registration + drift\n'),
       err: '' };
   }
-  // Pre-flight the harness sources this scaffold copies from — a
-  // broken harness fails loud before any item write, never
+  // Resolve the phase-list source through task 1's shared template
+  // resolution (central by default; the consumer's explicit
+  // same-path override when configured). A missing source or a bad
+  // consumer config fails loud before any item write, never
   // half-scaffolded.
-  const phasesSrc = path.join(REPO_ROOT, '.hivemind', 'phases',
-    'TEMPLATE.md');
-  const designsSrc = path.join(REPO_ROOT, '.hivemind', 'designs',
-    'TEMPLATE.md');
-  const rolesSrc = path.join(REPO_ROOT, 'roles');
-  for (const src of [phasesSrc, designsSrc]) {
-    if (!fs.existsSync(src)) {
-      return { code: 1, out: '',
-        err: `bee init: harness template missing: ${src}\n` };
-    }
+  const phaseTpl = resolveTemplate('phases', consumer.root);
+  if (phaseTpl.err) {
+    return { code: 1, out: '', err: 'bee init: ' + phaseTpl.err };
   }
-  if (!fs.existsSync(rolesSrc)) {
+  if (!fs.existsSync(phaseTpl.path)) {
     return { code: 1, out: '',
-      err: `bee init: harness roles directory missing: ${rolesSrc}\n` };
+      err: `bee init: phase template missing: ${phaseTpl.path}\n` };
   }
 
   const repoRoot = consumer.root;
@@ -580,27 +628,18 @@ function scaffoldReport(consumer, check) {
     });
   }
 
-  // 3. Phase/design templates, verbatim from the harness repo.
-  step('.hivemind/phases/TEMPLATE.md',
-    fs.existsSync(path.join(repoRoot, '.hivemind', 'phases',
-      'TEMPLATE.md')),
-    () => fs.copyFileSync(phasesSrc,
-      path.join(repoRoot, '.hivemind', 'phases', 'TEMPLATE.md')));
-  step('.hivemind/designs/TEMPLATE.md',
-    fs.existsSync(path.join(repoRoot, '.hivemind', 'designs',
-      'TEMPLATE.md')),
-    () => fs.copyFileSync(designsSrc,
-      path.join(repoRoot, '.hivemind', 'designs', 'TEMPLATE.md')));
-
-  // 4. Phase list for THIS project: the phases template verbatim.
+  // 3. Phase list for THIS project: the resolved phase template
+  //    verbatim (central by default; the consumer's explicit
+  //    override when configured). No generic TEMPLATE.md copies —
+  //    templates resolve centrally (task 1).
   const project = path.basename(repoRoot);
   step(`.hivemind/phases/${project}.md`,
     fs.existsSync(path.join(repoRoot, '.hivemind', 'phases',
       `${project}.md`)),
-    () => fs.copyFileSync(phasesSrc,
+    () => fs.copyFileSync(phaseTpl.path,
       path.join(repoRoot, '.hivemind', 'phases', `${project}.md`)));
 
-  // 5–8. Born-at-init stores + surfaces. The store seeds use the
+  // 4–7. Born-at-init stores + surfaces. The store seeds use the
   // same canonical headers the CLI's own writers emit, so a seed
   // header is never replaced at the first add (review r1 J4).
   step('.hivemind/inbox.toon',
@@ -620,19 +659,7 @@ function scaffoldReport(consumer, check) {
     () => atomicWrite(path.join(repoRoot, '.hivemind', 'config.toon'),
       CONSUMER_CONFIG_DEFAULT));
 
-  // 9. Role files, as-is (D1 — no consumers before P8; P8 sweeps).
-  if (!check) {
-    fs.mkdirSync(path.join(repoRoot, 'roles'), { recursive: true });
-  }
-  for (const name of fs.readdirSync(rolesSrc)
-    .filter((n) => n.endsWith('.md')).sort()) {
-    step(`roles/${name}`,
-      fs.existsSync(path.join(repoRoot, 'roles', name)),
-      () => fs.copyFileSync(path.join(rolesSrc, name),
-        path.join(repoRoot, 'roles', name)));
-  }
-
-  // 10. .gitignore carries the sessions line (create or append).
+  // 8. .gitignore carries the sessions line (create or append).
   const gitignore = path.join(repoRoot, '.gitignore');
   const SESSIONS_LINE = '.hivemind/sessions/';
   const hasSessionsLine = () => {
@@ -656,7 +683,7 @@ function scaffoldReport(consumer, check) {
   });
 
   // Managed block (task 3): init's final scaffold step — after
-  // item 10, before the next-step line; the harness-skip path
+  // item 8, before the next-step line; the harness-skip path
   // above already returned, so the block never runs for the
   // harness repo. Corrupt fences fail loud (write nothing).
   const block = ensureManagedBlock(repoRoot, check);
@@ -688,12 +715,15 @@ usage: bee init [--check] [--settings <path>] [--machine <dir>]
                 [--repo <dir>]
 
   Registers the harness skills path in the pi settings, records
-  the repo in the machine store (registry.toon) with the harness
-  commit, and scaffolds what's missing: .hivemind/ class dirs +
-  templates + born-at-init stores, roles/, and the managed
-  AGENTS.md block (pointer-only; bytes outside the fences are the
-  project's own). Idempotent; --check reports without writing.
-  Refused inside a linked worktree — return to the main worktree.
+  the repo in the machine store (registry.toon) with the last
+  harness version successfully applied (\`commit -\` = unapplied,
+  awaiting bee update), and scaffolds what's missing: .hivemind/
+  class dirs + this project's phase list + born-at-init stores,
+  and the managed AGENTS.md block (pointer-only; bytes outside
+  the fences are the project's own). No central role or template
+  copies — roles and templates resolve from the harness at use.
+  Idempotent; --check reports without writing. Refused inside a
+  linked worktree — return to the main worktree.
 
 flags:
   --check           never write; report registration, drift, scaffold
@@ -707,6 +737,103 @@ function initUsageErr(e) {
   const msg = e && e.message ? e.message
     : String(e).replace(/^Error: /, '');
   return { code: 1, out: '', err: msg + '\n\n' + INIT_USAGE };
+}
+
+// ---- shared settings refresh (P12 task 2, D9) ----------------------
+// The one read/prune/register path for the pi settings skills
+// array — `bee init` runs it on every invocation, and `bee update`
+// calls the same helper before consumer iteration. Returns
+// { code, out, err, changed, fatal }: `changed` is true whenever
+// the settings on disk do not already reflect the desired state
+// — a write happened (write mode) or one is pending (--check);
+// `fatal` marks an unusable settings store (unreadable, not an
+// object, skills not an array) so callers stop before any other
+// writes. Live/dead entry behavior, tilde rendering, parse
+// failures, and init's check-mode exit semantics are preserved
+// from the original cmdInit logic.
+function refreshSkillsRegistration(settingsPath, check) {
+  const skillsDir = path.join(REPO_ROOT, 'skills');
+  let settings;
+  try {
+    settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      settings = {};
+    } else {
+      return {
+        code: 1, out: '', changed: false, fatal: true,
+        err: `bee init: cannot parse ${settingsPath}: ${e.message}\n`,
+      };
+    }
+  }
+  if (typeof settings !== 'object' || settings === null ||
+      Array.isArray(settings)) {
+    return { code: 1, out: '', changed: false, fatal: true,
+      err: `bee init: ${settingsPath} is not a settings object\n` };
+  }
+  if (settings.skills !== undefined && !Array.isArray(settings.skills)) {
+    return { code: 1, out: '', changed: false, fatal: true,
+      err: `bee init: 'skills' in ${settingsPath} is not an array\n` };
+  }
+
+  const entries = settings.skills ?? [];
+  const target = path.resolve(skillsDir);
+  // D6 self-healing prune: an entry whose resolved path no longer
+  // exists drops on every run, in both the hit and miss paths.
+  // --check names the dead entries without writing; write mode
+  // rewrites settings without them. Informational only — the
+  // prune never changes the exit code (drift-line semantics, D3).
+  // Non-string entries have no resolved path — they pass through.
+  const live = [];
+  const dead = [];
+  for (const e of entries) {
+    if (typeof e === 'string' &&
+        !fs.existsSync(path.resolve(expandTilde(e)))) {
+      dead.push(e);
+    } else {
+      live.push(e);
+    }
+  }
+  const pruneNote = dead.length === 0 ? '' : check
+    ? `bee init: would prune: ${dead.join(', ')}\n`
+    : `bee init: pruned ${dead.length} dead ` +
+      `entry(ies): ${dead.join(', ')}\n`;
+
+  const hit = live.find(
+    (e) => typeof e === 'string' &&
+      path.resolve(expandTilde(e)) === target);
+
+  if (hit !== undefined) {
+    if (dead.length > 0 && !check) {
+      settings.skills = live;
+      fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+      atomicWrite(settingsPath, JSON.stringify(settings, null, 2) + '\n');
+    }
+    return {
+      code: 0,
+      out: `bee init: already registered: ${hit} (${settingsPath})\n` +
+        pruneNote,
+      err: '', changed: dead.length > 0, fatal: false,
+    };
+  }
+  if (check) {
+    return {
+      code: 1,
+      out: pruneNote,
+      err: `bee init: NOT registered (${tildeForm(skillsDir)}) ` +
+        `— run without --check to add it (${settingsPath})\n`,
+      changed: true, fatal: false,
+    };
+  }
+  settings.skills = [...live, tildeForm(skillsDir)];
+  fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+  atomicWrite(settingsPath, JSON.stringify(settings, null, 2) + '\n');
+  return {
+    code: 0,
+    out: `bee init: registered ${tildeForm(skillsDir)} in ` +
+      `${settingsPath}\n` + pruneNote,
+    err: '', changed: true, fatal: false,
+  };
 }
 
 function cmdInit(rest) {
@@ -734,103 +861,30 @@ function cmdInit(rest) {
   const settingsPath = f.values.settings
     ? path.resolve(f.values.settings)
     : path.join(os.homedir(), '.pi', 'agent', 'settings.json');
-  const skillsDir = path.join(REPO_ROOT, 'skills');
 
-  let settings;
-  try {
-    settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-  } catch (e) {
-    if (e.code === 'ENOENT') {
-      settings = {};
-    } else {
-      return {
-        code: 1, out: '',
-        err: `bee init: cannot parse ${settingsPath}: ${e.message}\n`,
-      };
-    }
-  }
-  if (typeof settings !== 'object' || settings === null ||
-      Array.isArray(settings)) {
-    return { code: 1, out: '',
-      err: `bee init: ${settingsPath} is not a settings object\n` };
-  }
-  if (settings.skills !== undefined && !Array.isArray(settings.skills)) {
-    return { code: 1, out: '',
-      err: `bee init: 'skills' in ${settingsPath} is not an array\n` };
-  }
-
-  const entries = settings.skills ?? [];
-  const target = path.resolve(skillsDir);
-  // D6 self-healing prune: an entry whose resolved path no longer
-  // exists drops on every init run, in both the hit and miss
-  // paths. --check names the dead entries without writing; write
-  // mode rewrites settings without them. Informational only — the
-  // prune never changes the exit code (drift-line semantics, D3).
-  // Non-string entries have no resolved path — they pass through.
-  const live = [];
-  const dead = [];
-  for (const e of entries) {
-    if (typeof e === 'string' &&
-        !fs.existsSync(path.resolve(expandTilde(e)))) {
-      dead.push(e);
-    } else {
-      live.push(e);
-    }
-  }
-  const pruneNote = dead.length === 0 ? '' : f.values.check
-    ? `bee init: would prune: ${dead.join(', ')}\n`
-    : `bee init: pruned ${dead.length} dead ` +
-      `entry(ies): ${dead.join(', ')}\n`;
-
-  const hit = live.find(
-    (e) => typeof e === 'string' &&
-      path.resolve(expandTilde(e)) === target);
-
-  let code, out, err;
-  if (hit !== undefined) {
-    code = 0;
-    out = `bee init: already registered: ${hit} (${settingsPath})\n` +
-      pruneNote;
-    err = '';
-    if (dead.length > 0 && !f.values.check) {
-      settings.skills = live;
-      fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
-      atomicWrite(settingsPath, JSON.stringify(settings, null, 2) + '\n');
-    }
-  } else if (f.values.check) {
-    code = 1;
-    out = pruneNote;
-    err = `bee init: NOT registered (${tildeForm(skillsDir)}) ` +
-      `— run without --check to add it (${settingsPath})\n`;
-  } else {
-    settings.skills = [...live, tildeForm(skillsDir)];
-    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
-    atomicWrite(settingsPath, JSON.stringify(settings, null, 2) + '\n');
-    code = 0;
-    out = `bee init: registered ${tildeForm(skillsDir)} in ` +
-      `${settingsPath}\n` + pruneNote;
-    err = '';
+  // Shared settings refresh (P12 task 2, D9): the read/prune/
+  // register path init and update both call. A fatal settings
+  // error stops init before the machine store or scaffold — no
+  // writes past a broken store.
+  const reg = refreshSkillsRegistration(settingsPath,
+    !!f.values.check);
+  if (reg.fatal) {
+    return { code: reg.code, out: reg.out, err: reg.err };
   }
 
   // Machine store runs after the skills step in both modes; drift
   // never changes the exit code (D3).
   const machine = machineStoreReport(f.values.machine,
-    !!f.values.check, consumer.root);
-  if (machine.code === 1) {
-    code = 1;
-  }
+    !!f.values.check, consumer);
 
   // Scaffold (or the harness-repo skip) runs last in both modes;
-  // --check reports without writing. Task 3's managed block hooks
-  // in after scaffold item 10.
+  // --check reports without writing. The managed block is the
+  // final scaffold item.
   const scaffold = scaffoldReport(consumer, !!f.values.check);
-  if (scaffold.code === 1) {
-    code = 1;
-  }
   return {
-    code,
-    out: out + machine.out + scaffold.out,
-    err: err + machine.err + scaffold.err,
+    code: [reg, machine, scaffold].some((r) => r.code === 1) ? 1 : 0,
+    out: reg.out + machine.out + scaffold.out,
+    err: reg.err + machine.err + scaffold.err,
   };
 }
 
