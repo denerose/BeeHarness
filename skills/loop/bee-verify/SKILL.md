@@ -27,6 +27,12 @@ the escalation line above, yours.
 
 ## Run the command
 
+Subagent models come only from the allow-list: run `bee dispatch
+<task-type>` (implement, verify, skill-test, argue, plan-review,
+review); the backup is once, on primary unavailability only; two
+empty results = stop and escalate. The Record step logs `model:`
+and `thinking:` — a record without them is not evidence.
+
 The mechanics are the `bee verify` CLI: it parses the plan's
 machine-header checks (the `checks:` contract in
 `../bee-plan/assets/plan-template.md`), runs each check,
@@ -54,6 +60,8 @@ and escalate. BLOCKED is your verdict in the report, not an entry
 the command mints: `bee verify` emits a FAIL (with its fix line)
 or writes nothing when nothing ran (`0 checks`). Same inputs, same
 result — anyone running this should get the same answer.
+
+At this step run the bee-stop-and-ask check: gates → the keeper; otherwise act by the repo's level (bee level).
 
 ## Judgment you keep
 

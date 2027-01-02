@@ -11,6 +11,12 @@ could not: intent, coherence, quality. Read `../../GLOSSARY.md` (the shared bee 
 
 ## Input
 
+Subagent models come only from the allow-list: run `bee dispatch
+<task-type>` (implement, verify, skill-test, argue, plan-review,
+review); the backup is once, on primary unavailability only; two
+empty results = stop and escalate. The Record step logs `model:`
+and `thinking:` — a record without them is not evidence.
+
 You need three things, normally in the dispatch brief: the plan path and
 task id, the changed files (a list or a git ref range), and the verify
 record path. If any is missing, return the review to whoever dispatched
@@ -34,6 +40,8 @@ judgment, and its findings block on their own.
   assumptions, fragile choices, missing cases the plan implied, dead
   code, confusing names.)
 - Do the pieces fit the rest of the project?
+
+At this step run the bee-stop-and-ask check: gates → the keeper; otherwise act by the repo's level (bee level).
 
 ## Report
 
@@ -63,6 +71,9 @@ commentary outside them is not a finding.
 If your reading of the plan's *intent* conflicts with its literal text,
 that's an escalation, not a finding — return it to whoever dispatched
 you; the loop takes it to the keeper and records the answer.
+
+An empty reviewer result is failed evidence, never a pass — one
+bounded retry, then the round fails.
 
 ## After the report
 
