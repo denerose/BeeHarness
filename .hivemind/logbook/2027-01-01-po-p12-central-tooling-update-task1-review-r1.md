@@ -1,0 +1,49 @@
+# Review: P12 Task 1 — central role and template resolution
+
+**Role:** project-orchestrator (stage reviewer, cold dispatch)
+**Reviewer:** bee-review r1, workspace `/home/saphron/BeeHarness-task-central-roles` @ 673f8d3 (diff `d3e4341..673f8d3`, branch `task/12-central-roles`)
+**Plan section:** `.hivemind/plans/2027-01-01-po-p12-central-tooling-update.md` — Task 1, with D8/D9/D14 (and D17's hydration seam) from the header decisions block and D4 from the P12 phase row's keeper rulings
+**Verify record:** `.hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task1-verify-r1.md` (PASS, checks-run 1)
+
+## Verdict
+
+**APPROVE** — the implementation does what Task 1's boxes and D14/D4 mean, not just say: every behavior contract traced in code and pinned by tests, `designNew`'s preserved contracts and the task-6 hydration interaction verified against the new ignore rule, and all forward contracts (task 2's init refresh, task 4's migration enumerator) in place; all findings are note-tier.
+
+## Claim vs record (first check)
+
+- Task-1 boxes are all unticked (grep `- [x]`: hits only in Task 6, whose boxes are backed by its committed verify and review records) — no checked box lacks its record.
+- Ledger lines in the plan machine header record task-1 `implemented` then `verified`; the verify record exists behind them (verdict PASS, checks-run 1, header-only — the same shape as the task-6 and P9 PASS records). State is not ahead of its evidence; unticked boxes await this review. Consistent, not a mismatch.
+- Relayed claims verified independently: commit 673f8d3 ("add central role and template resolution", Role trailer present) is HEAD of `task/12-central-roles` and the diff touches exactly the five contract files. The template blob is `80f81bd5f4051925662c356d86fb6fc4537da1ee` and byte-unchanged — the committed blob equals the hash of all three disk copies (main checkout, phase worktree, this worktree), and this worktree's copy carries the hydration-time mtime (13:20), predating the implementation commit (13:33), so the force-add added the hydrated bytes verbatim.
+- Check contract re-run by this reviewer: `node --test tests/bee-role.test.mjs tests/bee-design.test.mjs` — **35/35 pass**; full suite `node --test tests/*.test.mjs` — **425/425 pass**; `scripts/structure-check.sh .` — 0 findings. One caveat for the loop: the record itself carries only `verdict`/`checks-run` (house shape); the numeric detail lives in the runs, re-established here — the dispatch's "35/35, links, structure" phrasing is richer than the record's bytes, though the substance holds.
+- No live writes by this review: `git status --porcelain --untracked-files=all` identical before and after every run; the plan-file ledger edit and the untracked verify record are the loop's own state-keeping, untouched.
+
+## Intent judgment (what the plan meant)
+
+Traced against `bin/bee.js:3029–3361` (the new helper family and `cmdRole`), `:3543` (`designNew`), `.gitignore:7–8`, and the two test files:
+
+- **D14 / tracked template** — `.gitignore` swaps the whole-directory rule for `.hivemind/designs/*` + `!.hivemind/designs/TEMPLATE.md` (negation is effective: the parent directory itself is not excluded); the template is force-added byte-unchanged (blob verified above). The clone test proves the template reaches a fresh clone via plain `git add` (no `-f`) while local-fluid design docs never ride git; the structure map's `hivemind: .hivemind/<class>/<file>` line covers the now-tracked path (structure check 0 findings).
+- **Config reader** — `readConsumerOverrides` (bin/bee.js:3119) recognizes both override lines with the `·` multi-entry syntax, returns `level`/`gates` verbatim, and fails unknown/malformed override entries with path-specific structured errors. Compatible with what exists: init seeds strictly well-formed TOON (`CONSUMER_CONFIG_DEFAULT`), and grep confirms nothing read `config.toon` mechanically before this task — init only wrote it.
+- **Central role resolution** — `resolveRole` (bin/bee.js:3205) is the one shared path: central-first, explicit config override wins for that name only, noncentral names resolve to the caller repo's copy as `project`, an unlisted leftover copy never shadows central. `roleNameRejected` (bin/bee.js:3072) rejects separators, `..`, `.`, and empty names; unknown-name errors carry `availableRolesLine` (central + project). README.md is excluded from central and consumer name lists and from available lists, `show README` refuses, and the enumerator keeps `roles/README.md` as a legacy candidate — exactly the plan's split.
+- **`bee role` surface** — `cmdRole` (bin/bee.js:3311) dispatches from `run()` (bin/bee.js:153); bare `role` defaults to list; list prints the count first then `name · absolute path · central|project|override`; `show` writes only the Markdown; `path` writes only the path; `help` exits 0; misuse exits 1 with usage; central lookup works from a nonrepo cwd (`callerRepoRoot` returns null, bin/bee.js:3029). D4 honored: no editor subcommand exists anywhere in the diff — overrides come only from config.
+- **Template resolution / `designNew` preserved** — `resolveTemplate` (bin/bee.js:3232) serves both kinds with the central default and same-path consumer override. In `designNew` (bin/bee.js:3543) only the template selection changed: title/slug validation, date stamp, overwrite refusal, `--check` preview, and `BEE_DESIGN_DIR` output redirection are byte-identical to the pre-task code (full function re-read); the repo context follows cwd's git toplevel exactly like `designDirOf`, and with no override configured the resolved template is the same central path as before — behavior preserved.
+- **Candidate enumerator** — `legacyCentralCopyPaths` (bin/bee.js:3256) lists consumer copies of central `roles/*.md` (README included), plus the two generic template paths that exist in the consumer; explicitly overridden paths are excluded; project-specific names are excluded by construction (only central file names are enumerated). Returns absolute sorted paths and propagates config errors — ready for task 4's blob matcher.
+- **Task-6 hydration interaction** (the D17 seam) — walked against `syncLocalFluid`: the new negation line is skipped as a negation (never a path); `.hivemind/designs/*` matches the plain `dir/*` glob, whose `git ls-files --others --ignored --exclude-standard` enumeration excludes the negated template (not ignored) and other design docs (ignored → hydrate); the `tracked.has(rel)` skip protects the branch's tracked template even in the mixed state where the source root still runs the old whole-directory rule. Post-merge, the template rides git into new worktrees via branch checkout — D14/D17's stated intent. Task 6's own split-case and hydration tests pass unchanged in the full suite.
+- **Forward contracts** — task 2's init refresh has everything it needs (`resolveTemplate('phases', …)` for the phase list, `readConsumerOverrides` for override detection, the enumerator for the `bee update required` report); task 4's migration consumes the exported enumerator in-process. `scripts/design.sh` is untouched, with its "copy TEMPLATE.md" guidance still present — correct per the task-1 box's explicit pin ("Pin `scripts/design.sh` changes to task 7, not this task").
+- **Test coverage** — `tests/bee-role.test.mjs` pins every named case: central list/show/path from a nonrepo cwd, project roles, explicit override (per-name only), unlisted-copy nonshadowing, unknown-name available lists (with the nonrepo variant), invalid names, README exclusion, a spawned definitive `0 roles` empty-central fixture, clone/template-rides-git, and help/misuse; all consumer fixtures are temp git repos and the central checkout is read-only. `tests/bee-design.test.mjs` adds the no-copied-template consumer case, the explicit design override, and malformed-config refusal. Commit message matches the plan's line exactly.
+- **Disclosed deviations weighed** — (1) the config reader's extra strictness and (2) the `legacyCentralCopyPaths` export are notes 1–2 below, both weighed acceptable; (3) the USAGE/DESIGN_USAGE/header-comment updates adding `bee role` are simply correct — a dispatchable command must appear in usage, and task 7 owns the fuller copy-free wording.
+
+No intent/letter conflict found — nothing to escalate.
+
+## Blocking
+
+None.
+
+## Should fix
+
+None.
+
+## Notes
+
+1. `bin/bee.js:3143,3180,3190` — the config reader is stricter than the plan's letter: it fails the whole config on duplicate keys, on any malformed line (not just override entries), and on override entries lacking a local file, so a hand-mangled config now fails every consumer-touching command where pre-P12 nothing read the file mechanically. Weighed acceptable: init seeds well-formed TOON, the errors are path-specific with a fix hint, and fail-loud is the plan's stated spirit for override entries; nothing today depends on the previous (nonexistent) tolerance. If a later task needs leniency for stray non-override lines, relax it then, with a test.
+2. `bin/bee.js:3256` — `legacyCentralCopyPaths` is exported beyond the plan's "Provides" naming, joining the existing export-for-test seam (`parsePlanHeader`, bin/bee.js:3648). One direct test pins the full contract (candidates, README inclusion, override/project exclusions); task 4 consumes it in-process. Acceptable as a deliberate test/consumer seam.
+3. `bin/bee.js:3175` — `role-overrides` accepts a project-role name as a valid entry, but it is a no-op: the name already resolves to the local `project` copy and the enumerator never lists project names. Harmless (resolution is correct either way), but a config line that silently does nothing invites confusion; if this region is touched later, rejecting non-central override names with a pointer that project roles already resolve locally would make the config harder to misuse.

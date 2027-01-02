@@ -65,6 +65,10 @@ task-6: implemented 2027-01-02T13:10:19+11:00 by project-orchestrator
 task-6: verified 2027-01-02T13:10:38+11:00 by project-orchestrator
 task-6: reviewed 2027-01-02T13:19:02+11:00 by project-orchestrator
 task-6: done 2027-01-02T13:19:02+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task6-verify-r1.md
+task-1: implemented 2027-01-02T13:33:29+11:00 by project-orchestrator
+task-1: verified 2027-01-02T13:33:39+11:00 by project-orchestrator
+task-1: reviewed 2027-01-02T13:42:17+11:00 by project-orchestrator
+task-1: done 2027-01-02T13:42:17+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task1-verify-r1.md
 -->
 
 ## Plan decisions and execution seams
@@ -91,16 +95,16 @@ task-6: done 2027-01-02T13:19:02+11:00 by project-orchestrator record: .hivemind
 **Depends on:** task 6 (worktree hydration must be available before template-dependent dispatches)
 **Provides:** `readConsumerOverrides(repoRoot)`, `centralRolePath(name)`, `resolveRole(name, repoRoot)`, `resolveTemplate(kind, repoRoot)`, `legacyCentralCopyPaths(repoRoot)` (exact helper names may be adjusted only while preserving one shared resolution path); `bee role list|show|path`; design-template override support
 
-- [ ] Change `.gitignore` from ignoring the whole `.hivemind/designs/` directory to ignoring its contents except `.hivemind/designs/TEMPLATE.md`; force-add the template unchanged in this task's commit so its current-central blob remains stable. Keep every other design document local-fluid. This makes the central template available in fresh clones, spawned fixtures, pull-delivered checkouts, and task worktrees.
-- [ ] Add a small config reader for `.hivemind/config.toon` that recognizes optional `role-overrides :: <name> [ · <name> …]` and `template-overrides :: design [ · phases]` while preserving the existing `level` and `gates` fields. Unknown or malformed override entries fail with a path-specific structured error rather than being ignored.
-- [ ] Resolve central roles from `REPO_ROOT/roles/<name>.md`, excluding `README.md` from role names and available-name lists. Keep `roles/README.md` only as a legacy migration candidate. A central name uses an explicit local override only when listed in the caller repo's config; a noncentral name may resolve to the caller repo's `roles/<name>.md`; an unlisted leftover copy never shadows central. Reject path separators, `..`, and unknown names; unknown-name errors list available central and project-specific names.
-- [ ] Add `ROLE_USAGE` and `cmdRole`, and dispatch `role` from `run`. `bee role` defaults to list. `list` prints a count first, then one line per role with name, absolute source path, and `central`, `project`, or `override`; `show` writes only the selected Markdown to stdout; `path` writes only its absolute path. `help` exits 0, misuse exits 1 with usage, and central lookup works outside any consumer repo.
-- [ ] Add shared template resolution for `design` and `phases`: central `.hivemind/designs/TEMPLATE.md` and `.hivemind/phases/TEMPLATE.md` by default, explicit same-path consumer overrides only when configured. Change `designNew` to use it. Preserve its title, date, overwrite, and `BEE_DESIGN_DIR` behavior.
-- [ ] Add one shared candidate enumerator for later migration: central `roles/*.md`, legacy `roles/README.md`, and the two generic template paths that exist in the consumer. Explicitly overridden paths are excluded; project-specific role names are excluded.
-- [ ] In `tests/bee-role.test.mjs`, pin central list/show/path from a nonrepo cwd, project-specific roles, explicit overrides, unlisted-copy nonshadowing, unknown-name available lists, invalid names, README exclusion, a definitive `0 roles` empty central-directory fixture, and help/misuse. Add a clone/fixture assertion that the central design template exists without local-fluid hydration. Use temp consumer repos and never write the live config or roles.
-- [ ] Extend `tests/bee-design.test.mjs` with central-template use in a consumer with no copied template and an explicit design-template override. Pin `scripts/design.sh` changes to task 7, not this task.
-- [ ] Run `node --test tests/bee-role.test.mjs tests/bee-design.test.mjs` — all pass.
-- [ ] Commit: `add central role and template resolution`
+- [x] Change `.gitignore` from ignoring the whole `.hivemind/designs/` directory to ignoring its contents except `.hivemind/designs/TEMPLATE.md`; force-add the template unchanged in this task's commit so its current-central blob remains stable. Keep every other design document local-fluid. This makes the central template available in fresh clones, spawned fixtures, pull-delivered checkouts, and task worktrees.
+- [x] Add a small config reader for `.hivemind/config.toon` that recognizes optional `role-overrides :: <name> [ · <name> …]` and `template-overrides :: design [ · phases]` while preserving the existing `level` and `gates` fields. Unknown or malformed override entries fail with a path-specific structured error rather than being ignored.
+- [x] Resolve central roles from `REPO_ROOT/roles/<name>.md`, excluding `README.md` from role names and available-name lists. Keep `roles/README.md` only as a legacy migration candidate. A central name uses an explicit local override only when listed in the caller repo's config; a noncentral name may resolve to the caller repo's `roles/<name>.md`; an unlisted leftover copy never shadows central. Reject path separators, `..`, and unknown names; unknown-name errors list available central and project-specific names.
+- [x] Add `ROLE_USAGE` and `cmdRole`, and dispatch `role` from `run`. `bee role` defaults to list. `list` prints a count first, then one line per role with name, absolute source path, and `central`, `project`, or `override`; `show` writes only the selected Markdown to stdout; `path` writes only its absolute path. `help` exits 0, misuse exits 1 with usage, and central lookup works outside any consumer repo.
+- [x] Add shared template resolution for `design` and `phases`: central `.hivemind/designs/TEMPLATE.md` and `.hivemind/phases/TEMPLATE.md` by default, explicit same-path consumer overrides only when configured. Change `designNew` to use it. Preserve its title, date, overwrite, and `BEE_DESIGN_DIR` behavior.
+- [x] Add one shared candidate enumerator for later migration: central `roles/*.md`, legacy `roles/README.md`, and the two generic template paths that exist in the consumer. Explicitly overridden paths are excluded; project-specific role names are excluded.
+- [x] In `tests/bee-role.test.mjs`, pin central list/show/path from a nonrepo cwd, project-specific roles, explicit overrides, unlisted-copy nonshadowing, unknown-name available lists, invalid names, README exclusion, a definitive `0 roles` empty central-directory fixture, and help/misuse. Add a clone/fixture assertion that the central design template exists without local-fluid hydration. Use temp consumer repos and never write the live config or roles.
+- [x] Extend `tests/bee-design.test.mjs` with central-template use in a consumer with no copied template and an explicit design-template override. Pin `scripts/design.sh` changes to task 7, not this task.
+- [x] Run `node --test tests/bee-role.test.mjs tests/bee-design.test.mjs` — all pass.
+- [x] Commit: `add central role and template resolution`
 
 ## Task 2: Stop copying central files and refresh init semantics
 
