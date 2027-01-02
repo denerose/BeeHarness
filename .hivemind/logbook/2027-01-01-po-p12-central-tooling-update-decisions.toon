@@ -1,0 +1,37 @@
+# decisions — P12 close inventory (plan: 2027-01-01-po-p12-central-tooling-update)
+# one line per decision: id · one-line · source-record-path
+phase: P12
+plan: .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+count: 30
+assembled: 2027-01-02T16:50:29+11:00 by project-orchestrator
+
+D1 · scope: all registered repos by default, --repo selects one · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D2 · two-stage clean-main ff-only pull + updated-CLI re-exec; --check strictly read-only, defers post-pull plan · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D3 · LOOSENED by keeper: current or historical central-content match suffices for copy removal, unmatched files review-required · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D4 · explicit config overrides only, no editor command · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D5 · independent failures continue, blocked-dirty/no unresolved writes, applied commit only after per-repo success · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D6 · one gated plan in waves incl. all named surfaces and deferred consumer-role migration · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D7 · queue dispositions: IN-007 closed, IN-004/005/006/008/022 practice stay open, IN-019 folds into P12, IN-020/021 queued · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D8 · detail level: behavior specs, no verbatim implementation blocks · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D9 · helper boundaries: one shared resolution path, settings refresh shared by init and update, classification separate from writes · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D10 · live dogfood as post-merge/pre-close tail (phase-branch executable cannot pass the main-harness guard) · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D11 · D3 amendment implemented exactly; no consumer-provenance condition restored · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D12 · --check uses read-only ls-remote, never fetch; write uses pull --ff-only after guards · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D13 · unapplied registration: legacy consumers with no entry register commit - as explicit unapplied marker · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D14 · tracked design template: ignore designs contents except TEMPLATE.md, force-added · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D15 · upstream relationship: equal/ahead/behind/diverged/unknown, unpushed note on ahead · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D16 · history matching: blob hashes, full history, no --follow, shallow named as review cause · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D17 · glob hydration: syncLocalFluid treats plain dir/* as fluid, copies untracked ignored contents, negations skipped · .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
+D18 · refreshSkillsRegistration returns a fatal flag — broken settings store stops everything before any write · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task2-review-r1.md
+D19 · diverged write mode attempts the pull directly — the failed-pull byte-proof requires a real failure · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task3-review-r1.md
+D20 · stray stage-B guard on a --check invocation refuses — the one-shot guard never bypasses read-only · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task3-review-r1.md
+D21 · review-required consumers still receive their safe removals and block refresh; unmatched files stay byte-untouched · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task4-review-r1.md
+D22 · single classification precedence: missing > failed > review-required > blocked-dirty > pending > current · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task4-review-r1.md
+D23 · harness-entry skip by git-common-dir comparison — a string-only compare could migrate the harness itself · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task4-review-r1.md
+D24 · check-mode NOT-registered settings note rides stderr without driving exit — exit stays consumer-driven · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task5-review-r1.md
+D25 · current consumers advance applied commit when ≠ head; rows report the pre-run applied commit · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task5-review-r1.md
+D26 · handoff-skill comprehension fixes: CLI invocation fallback, boot-chain alignment, glossary located, memory-sync disambiguated, keeper-directed carve-out · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task7-skilltest-r1.md
+D27 · KEEPER ruling: skillreview duplication findings 2+3 accept-as-is — P13 retires the handoff pair · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task7-skillreview-r1.md
+D28 · role identification source = previous handoff's working-mode section (the role-file source was circular) · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task7-skillreview-r1.md
+D29 · adoption.md legacy-consumer wording: commit - is written only on fresh registration; registered legacy consumers keep their old applied commit · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task7-review-r1.md
+D30 · acceptance bullet 6 gap closed: override-survival test added (later updates + active resolution) · .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task8-review-r1.md
