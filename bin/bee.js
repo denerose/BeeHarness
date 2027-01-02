@@ -1221,8 +1221,17 @@ function cmdUpdate(rest) {
   // stage A entirely (no guards, no pull, no re-exec) and calls
   // stage B exactly once; the guard is consumed so nothing the
   // child spawns can inherit it. No pull can ever run from here.
+  // A guarded child is never a check run (check mode returns
+  // before stage A ever spawns one), so --check here means a
+  // stray or forged guard: refuse — --check stays strictly
+  // read-only on every path (D2).
   if (process.env[BEE_UPDATE_STAGE_B_ENV] === '1') {
     delete process.env[BEE_UPDATE_STAGE_B_ENV];
+    if (f.values.check) {
+      return { code: 1, out: '',
+        err: 'bee update: refusing — internal stage-B guard set ' +
+          `on a --check invocation; unset ${BEE_UPDATE_STAGE_B_ENV}\n` };
+    }
     return updateStageB();
   }
   // Guards first, both modes: every refusal lands before any
