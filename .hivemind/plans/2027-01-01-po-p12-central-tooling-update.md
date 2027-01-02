@@ -69,6 +69,10 @@ task-1: implemented 2027-01-02T13:33:29+11:00 by project-orchestrator
 task-1: verified 2027-01-02T13:33:39+11:00 by project-orchestrator
 task-1: reviewed 2027-01-02T13:42:17+11:00 by project-orchestrator
 task-1: done 2027-01-02T13:42:17+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task1-verify-r1.md
+task-2: implemented 2027-01-02T13:56:01+11:00 by project-orchestrator
+task-2: verified 2027-01-02T13:56:02+11:00 by project-orchestrator
+task-2: reviewed 2027-01-02T14:01:50+11:00 by project-orchestrator
+task-2: done 2027-01-02T14:01:50+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task2-verify-r1.md
 -->
 
 ## Plan decisions and execution seams
@@ -112,14 +116,14 @@ task-1: done 2027-01-02T13:42:17+11:00 by project-orchestrator record: .hivemind
 **Depends on:** task 1
 **Provides:** copy-free `bee init`; shared `refreshSkillsRegistration(settingsPath, check)`; managed-block text with role/update pointers; init registry behavior that cannot mark a legacy consumer current
 
-- [ ] In `scaffoldReport`, remove the preflight requirement for central role files, the two template-copy steps, and the role-copy loop. Continue creating the project phase list from the resolved central phase template, all project state directories/stores, docs, config, gitignore, and managed block. New consumers receive no central role files, no `roles/README.md`, and no generic `TEMPLATE.md` copies.
-- [ ] Extract the settings read/prune/register logic from `cmdInit` into a shared helper returning `{code,out,err}` and a changed-state indicator. Both init and later update must use it. Preserve the existing live/dead entry behavior, tilde rendering, parse failures, and check-mode exit semantics for init.
-- [ ] Extend `MANAGED_BLOCK` with `bee role list`, `bee role show <name>`, and `bee update` pointers and change its regeneration comment to name `bee init` and `bee update`. Continue replacing only fenced bytes.
-- [ ] Change registry comments/help/output to define commit as **last harness version successfully applied**, with `commit -` explicitly meaning **unapplied**. Replace the generic `DRIFTED (pull + bee init to re-register)` hint with `DRIFTED — run bee update`; pin it in `tests/bee-machine.test.mjs`. A genuinely new copy-free registration records the running harness HEAD. On an existing registered consumer, plain re-init leaves the applied commit unchanged. If task 1's candidate enumerator finds legacy central copies, init reports `bee update required` and does not advance an existing applied commit; with no prior entry it registers the repo as `commit -` so update can reach it. It never deletes or classifies overrides itself. Drift output for the marker says `unapplied — bee update required`, never `in sync` or `DRIFTED`.
-- [ ] Keep harness-repo registration/scaffold skip behavior. The harness registry entry may advance on init because it is not a consumer and has no legacy migration.
-- [ ] Update init tests: replace expectations for copied roles/templates with explicit absence assertions; pin phase-list creation, config/state survival, no reseeding, managed-block outside-byte preservation, and managed-block update. Pin fresh registration, unchanged existing applied commit, legacy-copy registration as unapplied, update reachability of that entry, and harness exception in machine tests.
-- [ ] Run `node --test tests/bee-init.test.mjs tests/bee-machine.test.mjs tests/bee-adr-routing.test.mjs` — all pass.
-- [ ] Commit: `stop copying central tooling on init`
+- [x] In `scaffoldReport`, remove the preflight requirement for central role files, the two template-copy steps, and the role-copy loop. Continue creating the project phase list from the resolved central phase template, all project state directories/stores, docs, config, gitignore, and managed block. New consumers receive no central role files, no `roles/README.md`, and no generic `TEMPLATE.md` copies.
+- [x] Extract the settings read/prune/register logic from `cmdInit` into a shared helper returning `{code,out,err}` and a changed-state indicator. Both init and later update must use it. Preserve the existing live/dead entry behavior, tilde rendering, parse failures, and check-mode exit semantics for init.
+- [x] Extend `MANAGED_BLOCK` with `bee role list`, `bee role show <name>`, and `bee update` pointers and change its regeneration comment to name `bee init` and `bee update`. Continue replacing only fenced bytes.
+- [x] Change registry comments/help/output to define commit as **last harness version successfully applied**, with `commit -` explicitly meaning **unapplied**. Replace the generic `DRIFTED (pull + bee init to re-register)` hint with `DRIFTED — run bee update`; pin it in `tests/bee-machine.test.mjs`. A genuinely new copy-free registration records the running harness HEAD. On an existing registered consumer, plain re-init leaves the applied commit unchanged. If task 1's candidate enumerator finds legacy central copies, init reports `bee update required` and does not advance an existing applied commit; with no prior entry it registers the repo as `commit -` so update can reach it. It never deletes or classifies overrides itself. Drift output for the marker says `unapplied — bee update required`, never `in sync` or `DRIFTED`.
+- [x] Keep harness-repo registration/scaffold skip behavior. The harness registry entry may advance on init because it is not a consumer and has no legacy migration.
+- [x] Update init tests: replace expectations for copied roles/templates with explicit absence assertions; pin phase-list creation, config/state survival, no reseeding, managed-block outside-byte preservation, and managed-block update. Pin fresh registration, unchanged existing applied commit, legacy-copy registration as unapplied, update reachability of that entry, and harness exception in machine tests.
+- [x] Run `node --test tests/bee-init.test.mjs tests/bee-machine.test.mjs tests/bee-adr-routing.test.mjs` — all pass.
+- [x] Commit: `stop copying central tooling on init`
 
 ## Task 3: Build update stage A and strict check mode
 
