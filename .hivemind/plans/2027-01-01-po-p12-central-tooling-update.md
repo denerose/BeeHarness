@@ -73,6 +73,10 @@ task-2: implemented 2027-01-02T13:56:01+11:00 by project-orchestrator
 task-2: verified 2027-01-02T13:56:02+11:00 by project-orchestrator
 task-2: reviewed 2027-01-02T14:01:50+11:00 by project-orchestrator
 task-2: done 2027-01-02T14:01:50+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task2-verify-r1.md
+task-3: implemented 2027-01-02T14:17:02+11:00 by project-orchestrator
+task-3: verified 2027-01-02T14:17:05+11:00 by project-orchestrator
+task-3: reviewed 2027-01-02T14:26:08+11:00 by project-orchestrator
+task-3: done 2027-01-02T14:26:08+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task3-verify-r2.md
 -->
 
 ## Plan decisions and execution seams
@@ -131,14 +135,19 @@ task-2: done 2027-01-02T14:01:50+11:00 by project-orchestrator record: .hivemind
 **Depends on:** task 2
 **Provides:** `UPDATE_USAGE`, `cmdUpdate`, harness safety guards, one-shot re-exec guard, read-only upstream comparison, stage-B internal entry point
 
-- [ ] Add `bee update [--check] [--repo <path>] [--settings <path>] [--machine <dir>]` to global usage and dispatch. Parse with the existing `flags` helper; unknown flags and extra positionals return usage errors. `--repo` selection may be validated in this task but full orchestration lands in task 5.
-- [ ] Resolve the harness from `REPO_ROOT`, not cwd. Require `git rev-parse --show-toplevel` to equal `REPO_ROOT`, current branch `main`, a configured upstream, and a clean worktree including untracked files. Linked worktrees and detached HEAD refuse before settings, registry, consumer, or ref writes.
-- [ ] Implement `--check` without any filesystem, index, settings, registry, consumer, or git-ref writes. Run every inspection git call with `GIT_OPTIONAL_LOCKS=0` and use `git --no-optional-locks status --porcelain --untracked-files=all`; this specifically prevents index-stat refresh writes. Compare HEAD with the configured upstream using read-only `git ls-remote`. Equal or upstream-is-ancestor-of-HEAD means exact consumer inspection; ahead also reports the count of local unpushed commits. Behind means `would-pull` plus the post-pull-plan-deferred line; diverged refuses with an ff-only preview; a remote SHA unavailable locally defers because ancestry cannot be known. Pending updates alone do not fail; known unsafe or unresolvable states do.
-- [ ] Implement write stage A as `git pull --ff-only`; on failure stop before stage B. On success spawn `process.execPath` with the updated `REPO_ROOT/bin/bee.js`, the original update flags, and a private one-shot environment guard. Forward child stdout/stderr and exit status. The guarded invocation skips stage A and calls stage B exactly once; never allow recursive pulls.
-- [ ] Build spawned fixtures by copying the working `bin/`, `roles/`, `skills/`, tracked templates, and other required runtime files into a temp harness repo, committing them, and pushing to a local bare remote; do not assume a plain clone carries uncommitted implementation. Add a second upstream commit changing a visible marker to prove updated-code execution. Pin fast-forward update, already-current, ahead-of-upstream (exact plan plus unpushed note; write pull reports already-current and still runs stage B), behind, dirty tree, untracked tree, detached HEAD, linked worktree, missing upstream, diverged/non-fast-forward refusal, one re-exec only, and updated-code execution. Prove failed pulls leave settings, registry, consumer files, index, and refs byte-for-byte unchanged.
-- [ ] Pin check-mode zero writes by hashing the complete temp harness including `.git/index`, consumer, settings, and machine trees before and after. Pin equal, ahead, behind, diverged, and unknown-ancestry wording. The behind fixture fetches the advanced remote SHA locally before inspection so ancestry is provable; a separate unfetched-remote fixture pins deferred/unknown wording. An unreachable remote produces a structured nonzero error naming the upstream and failed read-only query. Do not use the live registry or live harness as a fixture.
-- [ ] Run `node --test tests/bee-update.test.mjs` — all pass.
-- [ ] Commit: `add safe central update stage`
+- [x] Add `bee update [--check] [--repo <path>] [--settings <path>] [--machine <dir>]` to global usage and dispatch. Parse with the existing `flags` helper; unknown flags and extra positionals return usage errors. `--repo` selection may be validated in this task but full orchestration lands in task 5.
+- [x] Resolve the harness from `REPO_ROOT`, not cwd. Require `git rev-parse --show-toplevel` to equal `REPO_ROOT`, current branch `main`, a configured upstream, and a clean worktree including untracked files. Linked worktrees and detached HEAD refuse before settings, registry, consumer, or ref writes.
+- [x] Implement `--check` without any filesystem, index, settings, registry, consumer, or git-ref writes. Run every inspection git call with `GIT_OPTIONAL_LOCKS=0` and use `git --no-optional-locks status --porcelain --untracked-files=all`; this specifically prevents index-stat refresh writes. Compare HEAD with the configured upstream using read-only `git ls-remote`. Equal or upstream-is-ancestor-of-HEAD means exact consumer inspection; ahead also reports the count of local unpushed commits. Behind means `would-pull` plus the post-pull-plan-deferred line; diverged refuses with an ff-only preview; a remote SHA unavailable locally defers because ancestry cannot be known. Pending updates alone do not fail; known unsafe or unresolvable states do.
+- [x] Implement write stage A as `git pull --ff-only`; on failure stop before stage B. On success spawn `process.execPath` with the updated `REPO_ROOT/bin/bee.js`, the original update flags, and a private one-shot environment guard. Forward child stdout/stderr and exit status. The guarded invocation skips stage A and calls stage B exactly once; never allow recursive pulls.
+- [x] Build spawned fixtures by copying the working `bin/`, `roles/`, `skills/`, tracked templates, and other required runtime files into a temp harness repo, committing them, and pushing to a local bare remote; do not assume a plain clone carries uncommitted implementation. Add a second upstream commit changing a visible marker to prove updated-code execution. Pin fast-forward update, already-current, ahead-of-upstream (exact plan plus unpushed note; write pull reports already-current and still runs stage B), behind, dirty tree, untracked tree, detached HEAD, linked worktree, missing upstream, diverged/non-fast-forward refusal, one re-exec only, and updated-code execution. Prove failed pulls leave settings, registry, consumer files, index, and refs byte-for-byte unchanged.
+- [x] Pin check-mode zero writes by hashing the complete temp harness including `.git/index`, consumer, settings, and machine trees before and after. Pin equal, ahead, behind, diverged, and unknown-ancestry wording. The behind fixture fetches the advanced remote SHA locally before inspection so ancestry is provable; a separate unfetched-remote fixture pins deferred/unknown wording. An unreachable remote produces a structured nonzero error naming the upstream and failed read-only query. Do not use the live registry or live harness as a fixture.
+- [x] Run `node --test tests/bee-update.test.mjs` — all pass.
+- [x] Commit: `add safe central update stage`
+
+> Review r1 should-fix (stray stage-B guard could bypass `--check`)
+> fixed at 7826ec0; confirmation re-review waived — the fix is the
+> reviewer's own suggested change applied near-verbatim, and the
+> fix-round verify r2 replicates the reviewer's probe as a test.
 
 ## Task 4: Classify and migrate consumer copies
 
