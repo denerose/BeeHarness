@@ -502,7 +502,8 @@ addressee: pp
 origin: po
 ref: .hivemind/logbook/2027-01-02-po-p12-dogfood-keeper-run-result.toon
 text: P12 keeper dogfood FAILED (exit 1) — 4 defects in bee update need design rulings, likely P13 scope: (1) stage-A clean-worktree guard blocks on harness's own live inbox.toon (unpassable mid-phase); (2) guards run before --check so read-only report unreachable mid-phase; (3) stage B unreachable without a successful pull (no-op equal/ahead has no entry); (4) consumer blocked-dirty is the steady state for an active hive — migration can never land. Plus keeper questions a-d in the record + Paseo PATH gap for bee. EVIDENCE: .hivemind/logbook/2027-01-02-po-p12-dogfood-keeper-run-result.toon
-state: open
+state: done
 opened: 2027-01-02T17:07:28+11:00
 taken: -
-done: -
+done: 2027-01-02T17:38:47+11:00
+note: resolved by the design addendum .hivemind/designs/2027-01-01-pp-bee-update.md § Addendum 2027-01-02 (commit d6fa1fb): bee update retired, bee init is the sync path with legacy-copy removal; defects 1-4 and questions a-d concern parts that no longer exist; Paseo PATH gap → P13 item 8
