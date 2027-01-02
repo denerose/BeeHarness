@@ -1,0 +1,17 @@
+# decisions — P11 kickoff-to-close inventory (assembled by po 2027-01-02)
+# one line per decision: id · one-line · source-record-path
+D1 · kickoff: PP design refresh before planning; judge deferred again; fixtures-first (keeper names the first real L1 repo later); six keeper-inbox items closed against their rows · .hivemind/sessions/project-orchestrator.md
+D2 · bee update retired on the consumer's failure report; bee init is the only sync path with legacy-copy removal (PP addendum, keeper-ruled) · .hivemind/designs/2027-01-01-pp-bee-update.md
+D3 · P12 reopened on the keeper's "fix" ruling — a failed consumer run is not a closable outcome · .hivemind/sessions/project-orchestrator.md
+D4 · check mode stays informational: review-required reports and exits 0 in check mode, nonzero only in write mode · .hivemind/plans/2027-01-02-po-p11-semi-autonomous-loop.md
+D5 · relay enforced-form built as the bee inbox relay subcommand (the row named two shapes; the subcommand is the plan-level how) · .hivemind/plans/2027-01-02-po-p11-semi-autonomous-loop.md
+D6 · bee ping pins --behavior steer and --no-wait; self-identification via the single session file, else --from · .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task5-review-r1.md
+D7 · level semantics in worktrees: bee level reads the main checkout's config (repo-level dial, keeper hand-edits) · .hivemind/plans/2027-01-02-po-p11-semi-autonomous-loop.md
+D8 · PATH probe spawns /bin/sh absolutely so single-dir BEE_PROBE_PATH probe lists work · .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task6-review-r1.md
+D9 · IN-029 launch-cwd check lands as invocation-line law in bee-loop, not code · .hivemind/plans/2027-01-02-po-p11-semi-autonomous-loop.md
+D10 · handoffs retired: constant wake lines live in the role files (single source) and the skills reference them there · .hivemind/designs/2027-01-02-handoffs-retired.md
+D11 · keeper scope ruling: P13 items 2/4/6/8 belong to P11 (inbox lifecycle, relay form, dispatch policy, launch fixes) · .hivemind/phases/BeeHarness.md
+D12 · role-law mojibake destruction repaired by byte-restore from e44eab7 (last good full state) · .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task9-review-r1.md
+D13 · stop-and-ask hooks are invocation lines in the loop skills, no pi hook code (ruling R2) · .hivemind/designs/2026-11-01-pp-automation-levels.md
+D14 · dispatch allowlist table central in bee; backup once on primary unavailability only; Record step logs model/thinking · .hivemind/designs/2027-01-02-harness-dispatch-policy.md
+D15 · task-9 grep check made case-insensitive to match the law's sentence-case phrasing · .hivemind/plans/2027-01-02-po-p11-semi-autonomous-loop.md
