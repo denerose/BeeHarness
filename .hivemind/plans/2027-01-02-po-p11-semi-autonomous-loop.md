@@ -87,6 +87,7 @@ checks:
 suite: node --test tests/*.test.mjs
 task-1: done 2027-01-02T22:25:25+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task1-verify-r2.md
 task-2: done 2027-01-02T22:34:12+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task2-verify-r2.md
+task-3: done 2027-01-02T22:42:32+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task3-verify-r2.md
 -->
 
 Corpus context (scripts/plan-census.sh over `.hivemind/plans` + `.hivemind/logbook`):
@@ -202,7 +203,7 @@ next to the other commands at ~131–184), create
 **Provides:** `bee level` / `bee level [--repo <dir>]` — prints and
 validates the repo's level; no write command exists anywhere
 
-- [ ] Step: `cmdLevel` reads `.hivemind/config.toon` via the existing
+- [x] Step: `cmdLevel` reads `.hivemind/config.toon` via the existing
   `readConsumerOverrides` (~3322; already returns `{ level, gates }`
   with `{ err }` on bad config). Output:
   `bee level: <LEVEL> · gates: <gate list> · repo <root>`.
@@ -212,9 +213,9 @@ validates the repo's level; no write command exists anywhere
   exit 1: `bee level: no config at <path> — run bee init`. A valid
   read exits 0. `--repo <dir>` selects the repo (same seam as
   `--repo` elsewhere); default cwd.
-- [ ] Step: dispatch in `run()` and a `bee level` line in the main
+- [x] Step: dispatch in `run()` and a `bee level` line in the main
   usage text (~82 area).
-- [ ] Step: tests in `tests/bee-level.test.mjs` (≥ 4): valid L0 read
+- [x] Step: tests in `tests/bee-level.test.mjs` (≥ 4): valid L0 read
   (this repo's own config via `--repo` fixture copy); L1/L2 accepted;
   invalid level → exit 1 with the fix-it line; missing config →
   exit 1. Plus the negative-existence test: grep the `cmdLevel`
@@ -224,8 +225,10 @@ validates the repo's level; no write command exists anywhere
   by the design — "scaffolded by init once" — and is not `bee
   level`'s; the invariant under test is that the level COMMAND
   never writes.)
-- [ ] Step: `node --test tests/bee-level.test.mjs` green; full suite green.
-- [ ] Commit: `add read-only bee level command`
+- [x] Step: `node --test tests/bee-level.test.mjs` green; full suite green.
+- [x] Commit: `add read-only bee level command`
+
+Task 3 notes: review r1 CHANGES-REQUESTED — must-fix usage-line placement (level line split the worktree stanza; moved below it) + 5 cheap items (double-prefix stripped; cmdLevel moved below readConsumerOverrides so the doc comment reattaches; write-helper regex extended; fixture-copy nit waived — equivalent coverage). Worktree-cwd semantics (reads the main checkout's config — repo-level dial, keeper hand-edits main) recorded as intended here rather than changed. Fix-round verify r2 in the worktree; re-review WAIVED per the near-verbatim rule.
 
 ## Task 4: `bee dispatch` — the model allow-list
 
