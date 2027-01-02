@@ -209,3 +209,139 @@ test('abandon (clean branch): removes both, stderr carries the restart hint (AXI
     assert.ok(!fs.existsSync(s.wtPath('alpha')));
   });
 });
+
+// ---- local-fluid hydration (P12 Task 6) ----
+
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Commit a .gitignore (plus optional tracked files) on the sandbox's
+// current branch, then lay down source-disk-only files on top.
+async function seedFluid(s, ignoreLines, fluid, tracked = {}) {
+  const put = (rel, text) => {
+    const p = path.join(s.dir, rel);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, text);
+  };
+  put('.gitignore', ignoreLines.join('\n') + '\n');
+  for (const [rel, text] of Object.entries(tracked)) put(rel, text);
+  await s.git('add', '-A');
+  await s.git('add', '-f', '.gitignore');
+  await s.git('commit', '-m', 'ignore rules');
+  for (const [rel, text] of Object.entries(fluid)) put(rel, text);
+}
+
+test('create hydrates a branch-ignored plain file and plain directory', async () => {
+  const s = await sandbox();
+  await seedFluid(s, ['local.txt', 'fluid-dir/'], {
+    'local.txt': 'root-only file\n',
+    'fluid-dir/a.txt': 'a\n',
+    'fluid-dir/deep/b.txt': 'b\n',
+  });
+  await inSandbox(s, async () => {
+    const wt = s.wtPath('alpha');
+    const r = task('create', '9-alpha');
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, wt + '\n'); // stdout is the path alone
+    assert.equal(fs.readFileSync(path.join(wt, 'local.txt'), 'utf8'),
+      'root-only file\n');
+    assert.equal(fs.readFileSync(path.join(wt, 'fluid-dir/a.txt'), 'utf8'), 'a\n');
+    assert.equal(fs.readFileSync(path.join(wt, 'fluid-dir/deep/b.txt'), 'utf8'), 'b\n');
+    assert.match(r.err, /local-fluid copied: .*local\.txt/);
+    assert.match(r.err, /fluid-dir/);
+    // reporting precedes the existing cd hint
+    assert.ok(r.err.indexOf('local-fluid copied') <
+      r.err.indexOf('bee worktree: next — cd'));
+    assert.equal(r.out.includes('local.txt'), false);
+  });
+});
+
+test('create hydrates dir/* contents; negations, unrelated globs, absent paths stay out', async () => {
+  const s = await sandbox();
+  await seedFluid(s,
+    ['fluid/*', '!fluid/KEEP.md', 'noise-*.log', 'absent.txt'], {
+      'fluid/one.md': 'one\n',
+      'fluid/sub/two.md': 'two\n',
+      'fluid/KEEP.md': 'negated, untracked\n',
+      'noise-1.log': 'glob-ignored, unrelated\n',
+    });
+  await inSandbox(s, async () => {
+    const wt = s.wtPath('alpha');
+    const r = task('create', '9-alpha');
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, wt + '\n');
+    assert.equal(fs.readFileSync(path.join(wt, 'fluid/one.md'), 'utf8'), 'one\n');
+    assert.equal(fs.readFileSync(path.join(wt, 'fluid/sub/two.md'), 'utf8'), 'two\n');
+    assert.equal(fs.existsSync(path.join(wt, 'fluid/KEEP.md')), false);
+    assert.equal(fs.existsSync(path.join(wt, 'noise-1.log')), false);
+    assert.match(r.err, /local-fluid copied: .*fluid\/one\.md/);
+    assert.match(r.err, /local-fluid skipped: .*absent\.txt/);
+    assert.match(r.err, /local-fluid skipped: .*noise-\*\.log/);
+    // a negation line is never treated as a path
+    assert.equal(/skipped:.*!fluid/.test(r.err), false);
+    assert.equal(/copied:.*KEEP/.test(r.err), false);
+  });
+});
+
+test('create keeps branch-tracked template bytes over an untracked source copy', async () => {
+  // root (main checkout) holds an untracked ignored template; the
+  // phase worktree tracks different bytes for the same path
+  const s = await sandbox();
+  const tpl = '.hivemind/designs/TEMPLATE.md';
+  await s.git('checkout', 'main');
+  await s.git('branch', '-D', 'phase/9');
+  await seedFluid(s, ['.hivemind/designs/*'], {
+    [tpl]: 'SOURCE root bytes\n',
+    '.hivemind/designs/local-note.md': 'local design note\n',
+  });
+  const pw = `${s.dir}-pw`;
+  await s.git('worktree', 'add', '-b', 'phase/9', pw);
+  fs.writeFileSync(path.join(pw, '.gitignore'),
+    '.hivemind/designs/*\n!.hivemind/designs/TEMPLATE.md\n');
+  fs.mkdirSync(path.join(pw, '.hivemind/designs'), { recursive: true });
+  fs.writeFileSync(path.join(pw, tpl), 'BRANCH tracked bytes\n');
+  await gitIn(pw, 'add', '-A');
+  await gitIn(pw, 'commit', '-m', 'track template');
+  const prev = process.cwd();
+  process.chdir(pw);
+  try {
+    const wt = s.wtPath('alpha');
+    const r = task('create', '9-alpha');
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, wt + '\n');
+    assert.equal(fs.readFileSync(path.join(wt, tpl), 'utf8'),
+      'BRANCH tracked bytes\n'); // never overwritten
+    await gitIn(wt, 'ls-files', '--error-unmatch', tpl); // still tracked
+    assert.equal((await gitIn(wt, 'status', '--porcelain')).stdout, '');
+    assert.equal(fs.readFileSync(
+      path.join(wt, '.hivemind/designs/local-note.md'), 'utf8'),
+    'local design note\n'); // other design docs still hydrate
+    assert.match(r.err, /local-fluid copied: .*local-note\.md/);
+    assert.equal(/copied:.*TEMPLATE/.test(r.err), false);
+    assert.match(r.err, /local-fluid skipped: .*TEMPLATE\.md/);
+  } finally {
+    process.chdir(prev);
+    fs.rmSync(pw, { recursive: true, force: true });
+    s.cleanup();
+  }
+});
+
+test('create: hydration copy failure is best-effort, worktree survives', async () => {
+  const s = await sandbox();
+  await seedFluid(s, ['local.txt', 'broken/'], {
+    'local.txt': 'fine\n',
+    'broken/secret.txt': 'x\n',
+  });
+  const unreadable = path.join(s.dir, 'broken/secret.txt');
+  fs.chmodSync(unreadable, 0o000);
+  await inSandbox(s, async () => {
+    const wt = s.wtPath('alpha');
+    const r = task('create', '9-alpha');
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, wt + '\n');
+    assert.ok(fs.existsSync(wt));
+    assert.equal(fs.readFileSync(path.join(wt, 'local.txt'), 'utf8'), 'fine\n');
+    if (process.getuid() !== 0) { // root reads through mode 000
+      assert.match(r.err, /local-fluid skipped: .*broken/);
+    }
+  });
+});

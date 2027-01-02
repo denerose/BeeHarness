@@ -5668,36 +5668,68 @@ function phaseInventory(args) {
 // at the persistent worktree when it is clean, else a throwaway
 // detached worktree (added + removed; the honest branch tree, not
 // a possibly-dirty checkout).
-// Copy the branch's gitignored local-fluid files (plain paths
-// only — no globs) from the root's working tree into a freshly
-// materialized branch tree, so a suite run there sees the same
-// world the root runs in (post-sweep closes: the fluid set does
-// not ride git worktree add). Best-effort by design.
+// Copy the branch's gitignored local-fluid files from the root's
+// working tree into a freshly materialized branch tree, so a suite
+// run (or a new task worktree) there sees the same world the root
+// runs in (the fluid set does not ride git worktree add). Handles
+// plain paths and plain `dir/*` directory globs (untracked ignored
+// contents only, enumerated by git); other globs and negation lines
+// are not paths. Never overwrites a path the branch tracks, even when
+// the root holds an untracked ignored copy. Best-effort by design:
+// returns { copied, skipped } relative-path lists, never throws.
 function syncLocalFluid(root, branch, dst) {
+  const copied = [];
+  const skipped = [];
   const ig = phaseGit(root, ['show', `${branch}:.gitignore`]);
-  if (ig.status !== 0) return;
+  if (ig.status !== 0) return { copied, skipped };
+  const lt = phaseGit(root, ['ls-tree', '-r', '--name-only', '-z', branch]);
+  const tracked = new Set(lt.status === 0
+    ? lt.stdout.split('\0').filter((x) => x !== '') : []);
+  const copyFile = (rel) => {
+    if (tracked.has(rel)) { skipped.push(rel); return; }
+    try {
+      const to = path.join(dst, rel);
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(path.join(root, rel), to);
+      copied.push(rel);
+    } catch (e) { skipped.push(rel); /* best-effort */ }
+  };
   for (const raw of ig.stdout.split('\n')) {
     const pat = raw.trim();
-    if (pat === '' || pat.startsWith('#')) continue;
-    if (pat.includes('*')) continue; // glob — nothing to copy
-    const rel = pat.replace(/\/$/, '');
+    if (pat === '' || pat.startsWith('#') || pat.startsWith('!')) continue;
+    if (/^[^*?[\\]+\/\*$/.test(pat)) { // plain dir/* glob
+      const dir = pat.slice(0, -2).replace(/^\//, '');
+      const ls = phaseGit(root, ['ls-files', '-z', '--others', '--ignored',
+        '--exclude-standard', '--', dir]);
+      if (ls.status !== 0) { skipped.push(pat); continue; }
+      for (const rel of ls.stdout.split('\0')) {
+        if (rel !== '') copyFile(rel);
+      }
+      continue;
+    }
+    if (pat.includes('*')) { skipped.push(pat); continue; } // other glob
+    const rel = pat.replace(/\/$/, '').replace(/^\//, '');
     const src = path.join(root, rel);
     let st;
     try {
       st = fs.statSync(src);
     } catch (e) {
-      continue; // absent on the root's disk — nothing to copy
+      skipped.push(rel); // absent on the root's disk
+      continue;
     }
+    if (!st.isDirectory()) { copyFile(rel); continue; }
     try {
-      const to = path.join(dst, rel);
-      if (st.isDirectory()) {
-        fs.cpSync(src, to, { recursive: true });
-      } else {
-        fs.mkdirSync(path.dirname(to), { recursive: true });
-        fs.copyFileSync(src, to);
-      }
-    } catch (e) { /* best-effort: skip, never gate-fatal */ }
+      fs.cpSync(src, path.join(dst, rel), {
+        recursive: true,
+        filter: (from) => {
+          const r = path.relative(root, from).split(path.sep).join('/');
+          return !tracked.has(r);
+        },
+      });
+      copied.push(rel + '/');
+    } catch (e) { skipped.push(rel); /* best-effort */ }
   }
+  return { copied, skipped };
 }
 
 function phaseSuiteGate(root, branch, suite, pwt, pwtClean) {
@@ -6383,10 +6415,26 @@ function worktreeCreate(arg) {
   if (add.status !== 0) {
     return { code: add.status, out: '', err: worktreeChatter(add) };
   }
+  // Hydrate the branch-ignored local-fluid files from the main
+  // repo root's disk (the fluid set does not ride git worktree add).
+  // Best-effort — never undoes the created worktree.
+  let fluid = { copied: [], skipped: [] };
+  try {
+    fluid = syncLocalFluid(rr.root, branch, wt);
+  } catch (e) { /* best-effort */ }
+  let fluidErr = '';
+  if (fluid.copied.length > 0) {
+    fluidErr += `bee worktree: local-fluid copied: ${fluid.copied.join(', ')}\n`;
+  }
+  if (fluid.skipped.length > 0) {
+    fluidErr += `bee worktree: local-fluid skipped: ${fluid.skipped.join(', ')}` +
+      ' (tracked, absent, glob, or unreadable)\n';
+  }
   // Next-step hint rides stderr — stdout is the machine contract
   // (the worktree path alone; AXI P1 outweighs P9 there).
   return { code: 0, out: wt + '\n',
-    err: worktreeChatter(add) + `bee worktree: next — cd ${wt}\n` };
+    err: worktreeChatter(add) + fluidErr +
+      `bee worktree: next — cd ${wt}\n` };
 }
 
 function worktreeMerge(slug) {
