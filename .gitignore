@@ -4,5 +4,6 @@
 .hivemind/report-walk.toon
 .hivemind/suggestions/
 .hivemind/memory/memory.toon
-.hivemind/designs/
+.hivemind/designs/*
+!.hivemind/designs/TEMPLATE.md
 .pi/handoff-*.md
