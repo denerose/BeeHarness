@@ -1,10 +1,10 @@
 # Bee update — design note
 
 <!-- machine
-status: picked-up
+status: implemented
 phase: 12
 hash: 807a0bc
-merge: -
+merge: b1f5071
 -->
 
 **Date:** 2027-01-01
