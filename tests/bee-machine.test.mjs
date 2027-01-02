@@ -5,13 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { run } from '../bin/bee.js';
+import { run, updateMachineRegistryEntry } from '../bin/bee.js';
 
 // Registry semantics (P12 task 2): commit is the LAST harness
 // version successfully applied; `commit -` is the explicit
 // unapplied marker. Consumers register through explicit --repo
 // temp repos; the live harness/settings/registry are never
-// touched.
+// touched. P12 task 5 adds the exported fresh-read mutation
+// helper: the update run's per-repo advance, proven in-process
+// (deterministic — no spawned CLI needed for the merge itself).
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -242,4 +244,105 @@ test('fresh registration keeps unrelated entries (read-modify-write)', () => {
   assert.equal(after.length, 2);
   assert.ok(after.some((l) => l.startsWith('/elsewhere/other ::')));
   assert.ok(after.some((l) => l.startsWith(`${repo} ::`)));
+});
+
+// ---- updateMachineRegistryEntry (P12 task 5) ----------------------
+// The fresh-read merge seam: the update run holds its selection
+// snapshot from run start, but every per-repo advance re-reads
+// the real store immediately before merging and writing.
+
+const MACHINE_HEADER =
+  '# bee machine registry — one line per harnessed repo\n' +
+  '# repo :: <absolute path> :: commit <last harness version ' +
+  'successfully applied> :: <ISO date>\n' +
+  '# commit - :: unapplied — registered for bee update, not yet ' +
+  'migrated\n';
+
+function registryBytes(machine) {
+  return fs.readFileSync(path.join(machine, 'registry.toon'), 'utf8');
+}
+
+// The caller-side snapshot stand-in: what readMachineRegistry
+// handed the update run at selection time.
+function readRegistryEntries(machine) {
+  return registryBytes(machine).split('\n')
+    .filter((l) => l && !l.startsWith('#'))
+    .map((l) => {
+      const parts = l.split(' :: ');
+      return { repo: parts[0],
+        commit: parts[1].slice('commit '.length), date: parts[2] };
+    });
+}
+
+test('fresh-read merge: a stale snapshot never clobbers concurrent registrations', () => {
+  const machine = tmp();
+  const repoA = path.join(machine, 'repo-a');
+  const repoB = path.join(machine, 'repo-b');
+  fs.mkdirSync(machine, { recursive: true });
+  fs.writeFileSync(path.join(machine, 'registry.toon'),
+    MACHINE_HEADER +
+    `${repoA} :: commit aaaaaaa :: 2027-01-01T00:00:00+00:00\n`);
+  // the caller's all-run snapshot, read BEFORE the mutation
+  // (retained deliberately — the helper must never see it)
+  const staleSnapshot = readRegistryEntries(machine);
+  // a concurrent unrelated registration lands in the REAL store
+  // after the snapshot was taken
+  fs.appendFileSync(path.join(machine, 'registry.toon'),
+    `${repoB} :: commit bbbbbbb :: 2027-01-02T00:00:00+00:00\n`);
+  const r = updateMachineRegistryEntry(machine, repoA, 'ccccccc',
+    '2027-01-03T00:00:00+00:00');
+  assert.equal(r.changed, true);
+  // the unrelated entry survives; order is preserved (A stays
+  // first); the advanced entry carries its new commit + date
+  const lines = entryLines(machine);
+  assert.deepEqual(lines, [
+    `${repoA} :: commit ccccccc :: 2027-01-03T00:00:00+00:00`,
+    `${repoB} :: commit bbbbbbb :: 2027-01-02T00:00:00+00:00`,
+  ]);
+  // the stale snapshot itself is untouched (it was never a write
+  // source) — proof the write came from the fresh read
+  assert.deepEqual(staleSnapshot.map((e) => e.repo), [repoA]);
+});
+
+test('idempotent: an entry already at the target commit writes nothing', () => {
+  const machine = tmp();
+  const repoA = path.join(machine, 'repo-a');
+  fs.mkdirSync(machine, { recursive: true });
+  const before = MACHINE_HEADER +
+    `${repoA} :: commit ccccccc :: 2027-01-01T00:00:00+00:00\n`;
+  fs.writeFileSync(path.join(machine, 'registry.toon'), before);
+  const r = updateMachineRegistryEntry(machine, repoA, 'ccccccc',
+    '2027-09-09T00:00:00+00:00');
+  assert.equal(r.changed, false);
+  // byte-identical — not even the date moves
+  assert.equal(registryBytes(machine), before);
+});
+
+test('a genuinely absent entry appends instead of failing or unregistering', () => {
+  const machine = tmp();
+  const repoA = path.join(machine, 'repo-a');
+  const repoC = path.join(machine, 'repo-c');
+  fs.mkdirSync(machine, { recursive: true });
+  fs.writeFileSync(path.join(machine, 'registry.toon'),
+    MACHINE_HEADER +
+    `${repoA} :: commit aaaaaaa :: 2027-01-01T00:00:00+00:00\n`);
+  const r = updateMachineRegistryEntry(machine, repoC, 'ccccccc',
+    '2027-01-03T00:00:00+00:00');
+  assert.equal(r.changed, true);
+  const lines = entryLines(machine);
+  assert.deepEqual(lines, [
+    `${repoA} :: commit aaaaaaa :: 2027-01-01T00:00:00+00:00`,
+    `${repoC} :: commit ccccccc :: 2027-01-03T00:00:00+00:00`,
+  ]);
+});
+
+test('an empty/absent store starts from zero entries', () => {
+  const machine = tmp();
+  fs.mkdirSync(machine, { recursive: true });
+  const repoA = path.join(machine, 'repo-a');
+  const r = updateMachineRegistryEntry(machine, repoA, 'ccccccc',
+    '2027-01-03T00:00:00+00:00');
+  assert.equal(r.changed, true);
+  assert.deepEqual(entryLines(machine),
+    [`${repoA} :: commit ccccccc :: 2027-01-03T00:00:00+00:00`]);
 });

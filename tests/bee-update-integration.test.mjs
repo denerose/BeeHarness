@@ -148,6 +148,11 @@ function addRegistryEntry(fx, repo, commit) {
     `${repo} :: commit ${commit} :: 2027-01-01T00:00:00+00:00\n`);
 }
 
+function entryLines(fx) {
+  return fs.readFileSync(path.join(fx.machine, 'registry.toon'), 'utf8')
+    .split('\n').filter((l) => l && !l.startsWith('#'));
+}
+
 // A temp consumer repo: committed `files`, plus optional
 // UNCOMMITTED `untracked` files (untracked-only dirtiness).
 // `register` ('-' or a sha) adds the machine-registry entry.
@@ -239,8 +244,6 @@ test('write: current central copies (role + template) migrate — updated, no co
     const remoteBefore = git(cr, 'rev-parse', 'HEAD').trim();
     const logBefore = git(consumer, 'rev-list', '--count', 'HEAD')
       .trim();
-    const machineBefore = read(fx.machine, 'registry.toon').toString();
-    const settingsBefore = fs.readFileSync(fx.settings, 'utf8');
 
     const r = beeUpdate(fx.harness, argsFor(fx));
     assert.equal(r.status, 0, r.stderr);
@@ -264,13 +267,21 @@ test('write: current central copies (role + template) migrate — updated, no co
     assert.ok(st.split('\n').includes(' D roles/task-orc.md'), st);
     assert.ok(st.split('\n')
       .includes(' D .hivemind/phases/TEMPLATE.md'), st);
-    // no commits, no pushes, registry and settings untouched
+    // no commits, no pushes; settings registered (stage B's own
+    // step) and the applied commit advanced to the new head
     assert.equal(
       git(consumer, 'rev-list', '--count', 'HEAD').trim(), logBefore);
     assert.equal(git(cr, 'rev-parse', 'HEAD').trim(), remoteBefore);
-    assert.equal(read(fx.machine, 'registry.toon').toString(),
-      machineBefore);
-    assert.equal(fs.readFileSync(fx.settings, 'utf8'), settingsBefore);
+    assert.ok(read(fx.machine, 'registry.toon').toString()
+      .includes(`${consumer} :: commit ${fx.h2} :: `),
+      `registry advanced:\n${read(fx.machine, 'registry.toon')}`);
+    const settingsAfter = JSON.parse(
+      fs.readFileSync(fx.settings, 'utf8'));
+    assert.deepEqual(settingsAfter.skills,
+      [path.join(fx.harness, 'skills')]);
+    assert.match(r.stdout, /1 selected repo\(s\) — 1 updated/);
+    assert.match(r.stdout,
+      /next — re-verify any time with bee update --check/);
   } finally {
     clean(fx);
   }
@@ -331,26 +342,37 @@ test('write: deleting commits in the central walk are skipped, not mismatches (D
   }
 });
 
-test('write: unmatched copy → review-required, bytes untouched (write and check)', () => {
+test('write: unmatched copy → review-required, bytes untouched, no applied-commit advance (write and check)', () => {
   const fx = integrationFixture({ pulled: true });
   try {
     const old = git(fx.seed, 'show', `${fx.h1}:roles/task-orc.md`);
     const custom = old + '\n<!-- local customization -->\n';
-    const { consumer } = makeConsumer(fx, { name: 'c', register: fx.h2,
+    // registered with the unapplied marker: a review outcome must
+    // leave it exactly there — never current by registration
+    const { consumer } = makeConsumer(fx, { name: 'c', register: '-',
       files: { 'roles/task-orc.md': custom } });
     const bytes = read(consumer, 'roles/task-orc.md');
     const before = hashTree(consumer);
+    const machineBefore = hashTree(fx.machine);
 
     const r = beeUpdate(fx.harness, argsFor(fx));
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, new RegExp(
-      `bee update: ${consumer} — review-required · ` +
-      `applied ${short(fx.h2)} · central ${short(fx.h2)}`));
+      `bee update: ${consumer} — review-required · applied - · ` +
+      `central ${short(fx.h2)}`));
     assert.match(r.stdout,
       /review roles\/task-orc\.md — no central content match · remove it or record an explicit override/);
-    // byte-for-byte untouched
+    // byte-for-byte untouched — consumer AND registry (the
+    // review choice blocks the applied-commit advance)
     assert.deepEqual(read(consumer, 'roles/task-orc.md'), bytes);
     assert.equal(hashTree(consumer), before);
+    assert.equal(hashTree(fx.machine), machineBefore);
+    assert.ok(entryLines(fx).some((l) =>
+      l.startsWith(`${consumer} :: commit - :: `)),
+      'unapplied marker retained');
+    assert.match(r.stdout, /1 selected repo\(s\) — 1 review-required/);
+    assert.match(r.stdout,
+      /next — 1 review-required — resolve the named paths, then re-run/);
 
     // check mode agrees — review-required, zero writes
     const c = beeUpdate(fx.harness, argsFor(fx, ['--check']));
@@ -360,6 +382,7 @@ test('write: unmatched copy → review-required, bytes untouched (write and chec
       /review roles\/task-orc\.md — no central content match/);
     assert.deepEqual(read(consumer, 'roles/task-orc.md'), bytes);
     assert.equal(hashTree(consumer), before);
+    assert.equal(hashTree(fx.machine), machineBefore);
   } finally {
     clean(fx);
   }
@@ -378,6 +401,7 @@ test('write: mixed consumer — safe removal applies, unmatched stays, review-re
         'roles/keeper-secretary.md': custom,
       } });
     const keeperBytes = read(consumer, 'roles/keeper-secretary.md');
+    const machineBefore = hashTree(fx.machine);
     const r = beeUpdate(fx.harness, argsFor(fx));
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, new RegExp(
@@ -392,6 +416,12 @@ test('write: mixed consumer — safe removal applies, unmatched stays, review-re
       /review roles\/keeper-secretary\.md — no central content match/);
     assert.deepEqual(read(consumer, 'roles/keeper-secretary.md'),
       keeperBytes);
+    // the review choice blocks the applied-commit advance even
+    // though the safe removal applied
+    assert.equal(hashTree(fx.machine), machineBefore);
+    assert.ok(entryLines(fx).some((l) =>
+      l.startsWith(`${consumer} :: commit - :: `)),
+      'unapplied marker retained');
   } finally {
     clean(fx);
   }
@@ -537,6 +567,7 @@ test('write: corrupt managed fences → failed, fix-by-hand error, no AGENTS wri
       } });
     const agentsBytes = read(consumer, 'AGENTS.md');
     const before = hashTree(consumer);
+    const machineBefore = hashTree(fx.machine);
 
     const r = beeUpdate(fx.harness, argsFor(fx));
     assert.equal(r.status, 1, r.stdout);
@@ -547,10 +578,15 @@ test('write: corrupt managed fences → failed, fix-by-hand error, no AGENTS wri
     assert.match(r.stderr, /corrupt managed block/);
     assert.match(r.stderr, /expected a start\/end pair; fix by hand/);
     // no AGENTS write — and no consumer writes at all: the safe
-    // removal never ran either
+    // removal never ran either. The registry is untouched too
+    // (a failed consumer never advances)
     assert.deepEqual(read(consumer, 'AGENTS.md'), agentsBytes);
     assert.ok(exists(consumer, 'roles/task-orc.md'));
     assert.equal(hashTree(consumer), before);
+    assert.equal(hashTree(fx.machine), machineBefore);
+    assert.ok(entryLines(fx).some((l) =>
+      l.startsWith(`${consumer} :: commit - :: `)),
+      'unapplied marker retained');
   } finally {
     clean(fx);
   }
@@ -603,7 +639,7 @@ test('write: managed-block refresh — fenced bytes only; absent AGENTS.md never
   }
 });
 
-test('write: idempotent second run — current, zero further writes', () => {
+test('write: idempotent second run — current, zero further writes, applied commit now at head', () => {
   const fx = integrationFixture({ pulled: true });
   try {
     const role = git(fx.seed, 'show', `${fx.h2}:roles/task-orc.md`);
@@ -613,16 +649,23 @@ test('write: idempotent second run — current, zero further writes', () => {
     assert.equal(r1.status, 0, r1.stderr);
     assert.match(r1.stdout, /— updated · applied - · /);
     assert.ok(!exists(consumer, 'roles/task-orc.md'));
+    // the advance landed: applied is the new head now
+    assert.ok(read(fx.machine, 'registry.toon').toString()
+      .includes(`${consumer} :: commit ${fx.h2} :: `),
+      'applied commit advanced to head');
     const after1 = {
       consumer: hashTree(consumer),
       machine: hashTree(fx.machine),
       settings: hashTree(fx.settings),
     };
     // second run: the consumer is dirty (the unstaged deletion)
-    // but nothing is pending — current, and byte-identical again
+    // but nothing is pending — current, applied already at head,
+    // and byte-identical again (an entry at its target commit
+    // writes nothing)
     const r2 = beeUpdate(fx.harness, argsFor(fx));
     assert.equal(r2.status, 0, r2.stderr);
-    assert.match(r2.stdout, /— current · applied - · /);
+    assert.match(r2.stdout, new RegExp(
+      `— current · applied ${short(fx.h2)} · central ${short(fx.h2)}`));
     assert.equal(hashTree(consumer), after1.consumer);
     assert.equal(hashTree(fx.machine), after1.machine);
     assert.equal(hashTree(fx.settings), after1.settings);
@@ -651,7 +694,7 @@ test('write: missing registered path → missing, entry retained', () => {
   }
 });
 
-test('write: containment — only the selected consumer changes; others, settings, registry untouched', () => {
+test('write: containment — one selected consumer changes; others untouched, only its entry advances', () => {
   const fx = integrationFixture({ pulled: true });
   try {
     const role = git(fx.seed, 'show', `${fx.h2}:roles/task-orc.md`);
@@ -663,31 +706,52 @@ test('write: containment — only the selected consumer changes; others, setting
       files: { 'roles/task-orc.md': role } });
     const beforeB = hashTree(b.consumer);
     const beforeC = hashTree(c.consumer);
-    const machineBefore = hashTree(fx.machine);
-    const settingsBefore = hashTree(fx.settings);
+    const regBefore = read(fx.machine, 'registry.toon').toString();
 
-    // --repo a: only a is inspected and changed
+    // --repo a (an unapplied-marker entry): only a is inspected,
+    // migrated, and advanced
     const r = beeUpdate(fx.harness, argsFor(fx, ['--repo', a.consumer]));
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, new RegExp(
       `bee update: ${a.consumer} — updated`));
+    assert.match(r.stdout, /1 selected repo\(s\) — 1 updated/);
     assert.ok(!r.stdout.includes(b.consumer));
     assert.ok(!r.stdout.includes(c.consumer));
     assert.ok(!exists(a.consumer, 'roles/task-orc.md'));
     assert.equal(hashTree(b.consumer), beforeB);
     assert.equal(hashTree(c.consumer), beforeC);
-    assert.equal(hashTree(fx.machine), machineBefore);
-    assert.equal(hashTree(fx.settings), settingsBefore);
+    // the settings refresh runs (stage B's own step, before
+    // consumer iteration), and ONLY a's registry line moved —
+    // b and c stay exactly where they were
+    const settingsAfter = JSON.parse(
+      fs.readFileSync(fx.settings, 'utf8'));
+    assert.deepEqual(settingsAfter.skills,
+      [path.join(fx.harness, 'skills')]);
+    const lines = entryLines(fx);
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${a.consumer} :: commit ${fx.h2} :: `)),
+      `a advanced:\n${lines.join('\n')}`);
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${b.consumer} :: commit ${fx.h2} :: `)),
+      'b unchanged');
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${c.consumer} :: commit - :: `)),
+      'c unchanged (unapplied marker retained)');
 
     // an existing but unregistered --repo is a structured error
-    // with no writes
+    // with no writes at all — the refusal lands before the
+    // settings refresh, so every surface stays byte-identical
     const regText = read(fx.machine, 'registry.toon').toString();
+    const settingsText = fs.readFileSync(fx.settings, 'utf8');
+    const aTree = hashTree(a.consumer);
     const un = beeUpdate(fx.harness, argsFor(fx, ['--repo', fx.dir]));
     assert.equal(un.status, 1, un.stdout);
-    assert.match(un.stderr,
-      new RegExp(`--repo [^ ]+: no machine-registry entry for ${fx.dir}`));
+    assert.match(un.stderr, new RegExp(
+      `--repo [^ ]+: no machine-registry entry for ${fx.dir}`));
     assert.equal(read(fx.machine, 'registry.toon').toString(), regText);
+    assert.equal(fs.readFileSync(fx.settings, 'utf8'), settingsText);
     assert.equal(hashTree(c.consumer), beforeC);
+    assert.equal(hashTree(a.consumer), aTree);
   } finally {
     clean(fx);
   }
@@ -714,6 +778,12 @@ test('check: would-update without writes; write then applies exactly that', () =
       `central ${short(fx.h2)}`));
     assert.match(c.stdout,
       /would remove roles\/task-orc\.md \(central content match: current\)/);
+    // task 5: counts-first summary + one next-step line pointing
+    // at write mode (check succeeds for would-update)
+    assert.match(c.stdout, /1 selected repo\(s\) — 1 would-update/);
+    assert.match(c.stdout,
+      /next — run bee update without --check to apply 1 pending update\(s\)/);
+    assert.ok(!/reload/i.test(c.stdout + c.stderr));
     // strictly read-only: harness, consumer, settings, machine
     // trees (indexes and refs included) are byte-identical
     assert.equal(hashTree(fx.harness), before.harness);
@@ -732,7 +802,7 @@ test('check: would-update without writes; write then applies exactly that', () =
   }
 });
 
-test("write: the harness's own registry entries never migrate itself (review r1 fix)", () => {
+test("write: the harness's own registry entries never migrate themselves (review r1 fix)", () => {
   // A differently-spelled entry that still resolves to the harness
   // checkout (a symlink) plus the exact spelling: a string-only
   // compare misses the alias and classifies the harness as a
@@ -750,32 +820,203 @@ test("write: the harness's own registry entries never migrate itself (review r1 
       files: { 'roles/task-orc.md': roleContent }, register: '-' });
     const rolesBefore = fs.readdirSync(
       path.join(fx.harness, 'roles')).sort();
+    // check mode: harness rows report their state (current /
+    // would-update), never migration — zero writes
     const regBefore = fs.readFileSync(
       path.join(fx.machine, 'registry.toon'), 'utf8');
-    const settingsBefore = fs.readFileSync(fx.settings, 'utf8');
-    // check mode: one consumer row, no harness row, zero writes
     const c = beeUpdate(fx.harness, argsFor(fx, ['--check']));
     assert.equal(c.status, 0, c.stderr);
     assert.match(c.stdout, /consumer inspection: exact — 1 consumer\(s\)/);
-    assert.ok(!c.stdout.includes(`bee update: ${fx.harness} — `));
-    assert.ok(!c.stdout.includes(`bee update: ${alias} — `));
-    // write mode: the consumer migrates; the harness does not
+    assert.match(c.stdout, new RegExp(
+      `bee update: ${fx.harness} — current · applied ${short(fx.h2)} · ` +
+      `central ${short(fx.h2)}`));
+    assert.match(c.stdout, new RegExp(
+      `bee update: ${alias} — would-update · applied - · ` +
+      `central ${short(fx.h2)}`));
+    assert.match(c.stdout,
+      /harness checkout — no consumer migration or managed block/);
+    assert.deepEqual(
+      fs.readFileSync(path.join(fx.machine, 'registry.toon'), 'utf8'),
+      regBefore);
+    // write mode: the consumer migrates and advances; the exact
+    // harness entry is current (already at head, no write) while
+    // the unapplied alias entry advances to head — and the
+    // harness itself is never migrated
     const r = beeUpdate(fx.harness, argsFor(fx));
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout,
       new RegExp(`bee update: ${env.consumer} — updated`));
-    assert.ok(!r.stdout.includes(`bee update: ${fx.harness} — `));
-    assert.ok(!r.stdout.includes(`bee update: ${alias} — `));
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${fx.harness} — current · applied ${short(fx.h2)}`));
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${alias} — updated · applied - · ` +
+      `central ${short(fx.h2)}`));
     assert.ok(!exists(env.consumer, 'roles/task-orc.md'));
     // byte-for-byte: every central role still present, the
-    // harness worktree untouched, registry + settings unwritten
+    // harness worktree untouched
     assert.deepEqual(fs.readdirSync(
       path.join(fx.harness, 'roles')).sort(), rolesBefore);
     assert.equal(git(fx.harness, 'status', '--porcelain',
       '--untracked-files=all'), '');
-    assert.equal(fs.readFileSync(
-      path.join(fx.machine, 'registry.toon'), 'utf8'), regBefore);
-    assert.equal(fs.readFileSync(fx.settings, 'utf8'), settingsBefore);
+    // the registry moved only the two unapplied entries (alias,
+    // consumer) to head; the already-current harness entry kept
+    // its original date line
+    const lines = entryLines(fx);
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${alias} :: commit ${fx.h2} :: `)),
+      `alias advanced:\n${lines.join('\n')}`);
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${env.consumer} :: commit ${fx.h2} :: `)),
+      'consumer advanced');
+    assert.ok(lines.some((l) =>
+      l === `${fx.harness} :: commit ${fx.h2} :: 2027-01-01T00:00:00+00:00`),
+      'exact harness entry unchanged (already current)');
+    // settings registered (stage B's own step)
+    const settingsAfter = JSON.parse(
+      fs.readFileSync(fx.settings, 'utf8'));
+    assert.deepEqual(settingsAfter.skills,
+      [path.join(fx.harness, 'skills')]);
+    assert.match(r.stdout,
+      /3 selected repo\(s\) — 1 current · 2 updated/);
+  } finally {
+    clean(fx);
+  }
+});
+
+test('write: all-registry scope — one row per entry, advances only the clean, blockers named in the next step', () => {
+  const fx = integrationFixture();
+  try {
+    // default fixture: the harness is BEHIND (h1) — write mode
+    // runs the real pull, then stage B at h2
+    const role = git(fx.seed, 'show', `${fx.h2}:roles/task-orc.md`);
+    const old = git(fx.seed, 'show', `${fx.h1}:roles/task-orc.md`);
+    const a = makeConsumer(fx, { name: 'a', register: '-',
+      files: { 'roles/task-orc.md': role } });
+    const b = makeConsumer(fx, { name: 'b', register: '-',
+      files: { 'roles/task-orc.md': old + '\n<!-- edit -->\n' } });
+    const c = makeConsumer(fx, { name: 'c', register: fx.h1,
+      files: {} });
+    const gone = path.join(fx.dir, 'gone-repo');
+    addRegistryEntry(fx, gone, fx.h1);
+
+    const r = beeUpdate(fx.harness, argsFor(fx));
+    assert.equal(r.status, 1, r.stdout);
+    assert.equal(git(fx.harness, 'rev-parse', 'HEAD').trim(), fx.h2);
+    // one final row per selected repo, in registry order
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${a.consumer} — updated · applied - · ` +
+      `central ${short(fx.h2)}`));
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${b.consumer} — review-required · applied - · ` +
+      `central ${short(fx.h2)}`));
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${c.consumer} — current · applied ${short(fx.h1)} · ` +
+      `central ${short(fx.h2)}`));
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${gone} — missing · applied ${short(fx.h1)} · ` +
+      `central ${short(fx.h2)}`));
+    // applied-commit advance: ONLY the clean completions (a's
+    // migration, c's nothing-pending-at-old-version); the review,
+    // and the missing path never move
+    const lines = entryLines(fx);
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${a.consumer} :: commit ${fx.h2} :: `)),
+      `a advanced:\n${lines.join('\n')}`);
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${b.consumer} :: commit - :: `)), 'b retained');
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${c.consumer} :: commit ${fx.h2} :: `)),
+      'c advanced');
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${gone} :: commit ${fx.h1} :: `)),
+      'missing entry retained, never unregistered');
+    // counts-first summary and one next-step line naming the
+    // blocker counts — never claiming any agent reloaded
+    assert.match(r.stdout,
+      /4 selected repo\(s\) — 1 current · 1 updated · 1 review-required · 1 missing/);
+    assert.match(r.stdout,
+      /next — 1 review-required · 1 missing — resolve the named paths, then re-run/);
+    assert.ok(!/reload/i.test(r.stdout + r.stderr),
+      'no reload claim: ' + r.stdout + r.stderr);
+    // settings refreshed exactly once (stage B's own step)
+    const settingsAfter = JSON.parse(
+      fs.readFileSync(fx.settings, 'utf8'));
+    assert.deepEqual(settingsAfter.skills,
+      [path.join(fx.harness, 'skills')]);
+  } finally {
+    clean(fx);
+  }
+});
+
+test('write: independent failures — a failed consumer stops alone, others still migrate and advance', () => {
+  const fx = integrationFixture({ pulled: true });
+  try {
+    const role = git(fx.seed, 'show', `${fx.h2}:roles/task-orc.md`);
+    const corrupt = '# AGENTS.md — bad\n\n' +
+      MANAGED_START + '\n' + MANAGED_START + '\n' + MANAGED_END + '\n';
+    const bad = makeConsumer(fx, { name: 'bad', register: '-',
+      files: { 'AGENTS.md': corrupt } });
+    const good = makeConsumer(fx, { name: 'good', register: '-',
+      files: { 'roles/task-orc.md': role } });
+    const r = beeUpdate(fx.harness, argsFor(fx));
+    assert.equal(r.status, 1, r.stdout);
+    // the failure stopped ONLY its own consumer
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${bad.consumer} — failed · applied - · ` +
+      `central ${short(fx.h2)}`));
+    assert.match(r.stderr, /corrupt managed block/);
+    // the independent consumer completed: migration + advance
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${good.consumer} — updated · applied - · ` +
+      `central ${short(fx.h2)}`));
+    assert.ok(!exists(good.consumer, 'roles/task-orc.md'));
+    const lines = entryLines(fx);
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${bad.consumer} :: commit - :: `)), 'bad retained');
+    assert.ok(lines.some((l) =>
+      l.startsWith(`${good.consumer} :: commit ${fx.h2} :: `)),
+      'good advanced');
+    assert.match(r.stdout, /2 selected repo\(s\) — 1 updated · 1 failed/);
+    assert.match(r.stdout,
+      /next — 1 failed — resolve the named paths, then re-run/);
+  } finally {
+    clean(fx);
+  }
+});
+
+test('check: behind with a blocker — the exit defers to the consumer rows, zero writes', () => {
+  const fx = integrationFixture();
+  try {
+    // the harness stays behind (h1): would-pull + deferred
+    // wording, then pre-pull rows whose blockers drive the exit.
+    // fetch first so ancestry is provable without --check ever
+    // fetching (same seam as the task-3 behind fixture)
+    git(fx.harness, 'fetch', '--quiet', 'origin');
+    const old = git(fx.seed, 'show', `${fx.h1}:roles/task-orc.md`);
+    const { consumer } = makeConsumer(fx, { name: 'c', register: '-',
+      files: { 'roles/task-orc.md': old + '\n<!-- edit -->\n' } });
+    const before = {
+      harness: hashTree(fx.harness),
+      consumer: hashTree(consumer),
+      settings: hashTree(fx.settings),
+      machine: hashTree(fx.machine),
+    };
+    const r = beeUpdate(fx.harness, argsFor(fx, ['--check']));
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout,
+      /behind — would-pull \(fast-forward [0-9a-f]{7} → [0-9a-f]{7} from origin\/main\)/);
+    assert.match(r.stdout, /post-pull plan: deferred/);
+    assert.match(r.stdout,
+      /consumer inspection: pre-pull \(current code\) — 1 consumer\(s\) at head [0-9a-f]{7}/);
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${consumer} — review-required · applied - · ` +
+      `central ${short(fx.h1)}`));
+    assert.match(r.stdout, /1 selected repo\(s\) — 1 review-required/);
+    // strictly read-only: no writes anywhere
+    assert.equal(hashTree(fx.harness), before.harness);
+    assert.equal(hashTree(consumer), before.consumer);
+    assert.equal(hashTree(fx.settings), before.settings);
+    assert.equal(hashTree(fx.machine), before.machine);
   } finally {
     clean(fx);
   }

@@ -192,7 +192,7 @@ test('usage: help 0; unknown flag / extra positional 1; --repo must exist', () =
   }
 });
 
-test('write mode: fast-forward pull, exactly one re-exec, UPDATED code, stub writes nothing', () => {
+test('write mode: fast-forward pull, exactly one re-exec, UPDATED code, stage B registers settings + advances the consumer', () => {
   const fx = harnessFixture();
   try {
     const env = consumerEnv(fx);
@@ -213,12 +213,25 @@ test('write mode: fast-forward pull, exactly one re-exec, UPDATED code, stub wri
       `stale marker in output:\n${r.stdout}`);
     // the harness actually advanced to the remote head
     assert.equal(git(fx.harness, 'rev-parse', 'HEAD').trim(), remoteHead);
-    // stage B is a stub: consumer-side surfaces are byte-identical
-    // (the harness tree legitimately moved — the pull is the write)
+    // stage B is real now: the settings registered the UPDATED
+    // harness's skills dir (tilde-free temp path), the consumer's
+    // applied commit advanced to the new head, and the consumer
+    // repo itself stayed byte-identical (nothing pending for it)
+    const settingsAfter = JSON.parse(
+      fs.readFileSync(env.settings, 'utf8'));
+    assert.deepEqual(settingsAfter.skills,
+      [path.join(fx.harness, 'skills')]);
+    const regAfter = fs.readFileSync(
+      path.join(env.machine, 'registry.toon'), 'utf8');
+    assert.ok(regAfter.includes(
+      `${env.consumer} :: commit ${remoteHead} :: `),
+      `registry after:\n${regAfter}`);
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${env.consumer} — current · applied ` +
+      `[0-9a-f]{7} · central ${remoteHead.slice(0, 7)}`));
+    assert.match(r.stdout, /1 selected repo\(s\) — 1 current/);
     const after = hashState(fx, env);
     assert.equal(after.consumer, before.consumer);
-    assert.equal(after.settings, before.settings);
-    assert.equal(after.machine, before.machine);
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }
@@ -258,6 +271,15 @@ test('check: equal — exact consumer inspection, zero writes anywhere', () => {
     assert.match(r.stdout, new RegExp(
       `bee update: ${env.consumer} — current · applied [0-9a-f]{7} · ` +
       'central [0-9a-f]{7}'));
+    // task 5: settings report (read-only — the note lands on
+    // stderr), the counts-first summary, and one next-step line
+    // that never claims a running agent reloaded anything
+    assert.match(r.stderr, /NOT registered \(/);
+    assert.match(r.stdout, /1 selected repo\(s\) — 1 current/);
+    assert.match(r.stdout,
+      /next — re-verify any time with bee update --check/);
+    assert.ok(!/reload/i.test(r.stdout + r.stderr),
+      'no reload claim: ' + r.stdout + r.stderr);
     // zero writes: the complete temp harness (worktree + .git
     // including the index), consumer, settings, and machine trees
     assert.deepEqual(hashState(fx, env), before);
@@ -290,7 +312,7 @@ test('check: ahead — exact plan plus unpushed count; write pull is a no-op tha
   }
 });
 
-test('check: behind — would-pull + deferred post-pull plan (provable ancestry), zero writes', () => {
+test('check: behind — would-pull + deferred wording, then consumer-driven exit (reworked row)', () => {
   const fx = harnessFixture();
   try {
     advanceRemote(fx);
@@ -300,10 +322,18 @@ test('check: behind — would-pull + deferred post-pull plan (provable ancestry)
     const env = consumerEnv(fx);
     const before = hashState(fx, env);
     const r = beeUpdate(fx.harness, argsFor(env, ['--check']));
+    // a clean consumer drives exit 0 (the behind row defers to
+    // the consumer rows — task 5's exit table)
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout,
       /behind — would-pull \(fast-forward [0-9a-f]{7} → [0-9a-f]{7} from origin\/main\)/);
     assert.match(r.stdout, /post-pull plan: deferred/);
+    // the rows still print, honestly labeled pre-pull
+    assert.match(r.stdout,
+      /consumer inspection: pre-pull \(current code\) — 1 consumer\(s\) at head [0-9a-f]{7}/);
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${env.consumer} — current · applied [0-9a-f]{7}`));
+    assert.match(r.stdout, /1 selected repo\(s\) — 1 current/);
     assert.deepEqual(hashState(fx, env), before);
   } finally {
     fs.rmSync(fx.dir, { recursive: true, force: true });
@@ -506,6 +536,81 @@ test('guarded invocation: stray stage-B guard never bypasses --check (review r1 
     assert.ok(!r.stdout.includes('stage B'));
     assert.deepEqual(hashState(fx, env), before);
   } finally {
+    fs.rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test('empty registry: 0 registered repos · nothing to update, exit 0 (both modes)', () => {
+  const fx = harnessFixture();
+  try {
+    const settings = path.join(fx.dir, 'settings.json');
+    fs.writeFileSync(settings, JSON.stringify({ skills: [] }, null, 2));
+    // a header-only registry (zero entries) and an absent one
+    const machine = path.join(fx.dir, 'machine');
+    fs.mkdirSync(machine, { recursive: true });
+    fs.writeFileSync(path.join(machine, 'registry.toon'),
+      '# bee machine registry — one line per harnessed repo\n');
+    const machine2 = path.join(fx.dir, 'machine2');
+    fs.mkdirSync(machine2, { recursive: true });
+    const args = ['--settings', settings];
+    const check = beeUpdate(fx.harness,
+      [...args, '--check', '--machine', machine]);
+    assert.equal(check.status, 0, check.stderr);
+    assert.match(check.stdout, /0 registered repos · nothing to update/);
+    const check2 = beeUpdate(fx.harness,
+      [...args, '--check', '--machine', machine2]);
+    assert.equal(check2.status, 0, check2.stderr);
+    assert.match(check2.stdout, /0 registered repos · nothing to update/);
+    // check never creates the registry file
+    assert.ok(!fs.existsSync(path.join(machine2, 'registry.toon')),
+      '--check must not create the registry');
+    // write mode: the same line, still exit 0 — settings refresh
+    // (stage B's own step) but the registry stays entry-free
+    const write = beeUpdate(fx.harness, [...args, '--machine', machine]);
+    assert.equal(write.status, 0, write.stderr);
+    assert.match(write.stdout, /0 registered repos · nothing to update/);
+    const after = JSON.parse(fs.readFileSync(settings, 'utf8'));
+    assert.deepEqual(after.skills, [path.join(fx.harness, 'skills')]);
+    const regText = fs.readFileSync(
+      path.join(machine, 'registry.toon'), 'utf8');
+    assert.ok(!/ :: commit /.test(regText),
+      `no entries materialized:\n${regText}`);
+  } finally {
+    fs.rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
+
+test('selection: --repo linked worktree refused naming the main path; no other surface touched', () => {
+  const fx = harnessFixture();
+  const wt = path.join(fx.dir, 'consumer-wt');
+  let env;
+  try {
+    env = consumerEnv(fx);
+    // a linked worktree of the registered consumer
+    git(env.consumer, 'worktree', 'add', '--quiet', '-b', 'task/c', wt);
+    const before = hashState(fx, env);
+    // check mode: structured refusal naming the main path,
+    // zero writes anywhere
+    const c = beeUpdate(fx.harness, argsFor(env, ['--check', '--repo', wt]));
+    assert.equal(c.status, 1, c.stdout);
+    assert.match(c.stderr, new RegExp(
+      `--repo [^ ]+: linked worktree — select the main checkout ` +
+      `\\(${env.consumer}\\) instead`));
+    assert.deepEqual(hashState(fx, env), before);
+    // write mode: the pull may run (the harness's own write), but
+    // the refusal lands before the settings refresh — settings,
+    // registry, and the consumer stay byte-identical
+    const w = beeUpdate(fx.harness, argsFor(env, ['--repo', wt]));
+    assert.equal(w.status, 1, w.stdout);
+    assert.match(w.stderr, /linked worktree — select the main checkout/);
+    const after = hashState(fx, env);
+    assert.equal(after.consumer, before.consumer);
+    assert.equal(after.settings, before.settings);
+    assert.equal(after.machine, before.machine);
+  } finally {
+    try {
+      if (env) git(env.consumer, 'worktree', 'remove', '--force', wt);
+    } catch { /* rmSync below handles it */ }
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }
 });
