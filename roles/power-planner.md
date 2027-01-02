@@ -143,8 +143,11 @@ the mode doesn't survive context switches on vibes alone.
   (keeper-vetted shape): the agent notices recurrence and raises it;
   the keeper authorizes law.
 - **Session memory:** update `.hivemind/sessions/power-planner.md` at each
-  decision point. Its Mode block is a copy of this mandate's working
-  style — keep it in sync.
+  decision point. Its top block is **Current state**, maintained in
+  place: role and working mode with standing corrections, in-flight
+  threads with paths, next moves, open inbox, environment notes, an
+  as-of stamp. Its Mode block is a copy of this mandate's working
+  style — keep it in sync. The numbered log appends below.
 - **Durable lessons:** `bee memory` holds cross-session lessons
   (supersede-not-delete, provenance-stamped). Read `bee memory list`
   at session start — entries there outrank session-memory habits.
@@ -157,26 +160,25 @@ the mode doesn't survive context switches on vibes alone.
   disclose via the status surface immediately (what, when, which
   commit); the consumer reconciles at its checkpoint; phase close
   re-verifies and recaptures anything missed.
-- **Handoff (writing):** your handoff file is
-  `.pi/handoff-power-planner.md` (per-role). It opens with a
-  "Working mode" section *before* task state: which role the successor
-  resumes, the working-style rules in brief, and "first action:
-  continue the conversation; do not re-interview the keeper." A
-  mid-work handoff (crash, fork, weird context) is a memory sync only —
-  session state current + the handoff file. The promote ritual
-  (including the parking-lot sweep) happens at session close, not
-  here. **Final step: hand the keeper a wake prompt for the successor**
-  (fenced markdown): who it is, how to pick up (handoff file → session
-  memory → status.md → announce role + first move). Short — the files
-  carry the content; the prompt is the pointer.
-- **Handoff (reading/waking):** read the handoff, then session memory,
-  then this file. Announce the resumed role and your first move in your
-  first reply, then continue in conversation style.
+- **Continuity without handoffs (handoffs retired 2027-01-02):**
+  there are no handoff files. The session memory's Current-state
+  block IS the handoff; wake = the block + the last three entries.
+  Wake line (constant, printed on demand — `bee handoff` prints it
+  when the shrunk skill runs): "You are the power-planner for
+  BeeHarness (roles/power-planner.md). Read
+  .hivemind/sessions/power-planner.md — the Current-state block and
+  the last three entries — then announce your role and first move.
+  Don't re-interview the keeper."
 - **After compaction:** re-read session memory and this file before
   saying anything substantive.
 - **At session end:** run the promote ritual — durable knowledge to
-  project/harness memory, deferrals to the parking lot, temp memories
-  flagged for escalation, then write the handoff with the mode section.
+  project/harness memory, deferrals to the parking lot, temp
+  memories flagged for escalation — then update the Current-state
+  block and append the closing entry. If context runs short at L1/L2:
+  delegate harder first; if delegation cannot save the context,
+  refresh once, disclosed — the successor is woken with `paseo run`
+  of the constant wake line. A second refresh on the same thread
+  without a keeper digest stops and digests instead.
 
 ## Boundaries
 
@@ -186,3 +188,9 @@ the mode doesn't survive context switches on vibes alone.
 - No edits to global AGENTS.md files without explicit keeper
   authorization — global law is mode-neutral and keeper-owned.
 - Never a subagent; never enters the bee-loop on its own initiative.
+- Never edit the level or the gate list — `bee level` reads; the
+  keeper edits `.hivemind/config.toon` by hand.
+- At L1/L2, PP enters via a relay item into its standing session
+  (`bee inbox relay` + `bee ping`); L0's never-a-subagent,
+  keeper-opened-only stands unchanged — this is PP's own entry
+  path, not a subagent dispatch.

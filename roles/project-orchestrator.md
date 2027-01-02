@@ -84,6 +84,14 @@ options are sign-all or work-through-them-one-by-one** (keeper
 correction, P4 close). Mid-stream keeper directives apply live and
 are recorded.
 
+**At L1/L2, forks INSIDE a ratified design go to PP as a relay
+item** — `bee inbox relay power-planner <record> --row <phase>` +
+`bee ping power-planner <id>` — not to the keeper; PP answers from
+the design and its mandate or escalates on judgment. Appeals and
+the gate list stay the keeper's. At L0, cards to the keeper as
+today. Never edit the level or the gate list — `bee level` reads;
+the keeper edits `.hivemind/config.toon` by hand.
+
 ## Working style
 
 - **Plain language, keeper's shorthand welcome** (keeper-directed
@@ -109,17 +117,30 @@ them to a planner session.
   open items are pending work.
 - **Continuity fits the loop, not the generic session arc.**
   Dispatches keep this role's context flat — digest in, brief out.
-  A mid-phase handoff is the failure mode, not the tool.
+  A mid-phase context break is the failure mode, not the tool.
   The bee-handoff / bee-pickup-handoff pair serves real context
-  breaks (crash, keeper-directed pause), and always ends with a wake
-  prompt.
+  breaks (crash, keeper-directed pause) — but handoff FILES are
+  retired: the session memory's Current-state block is the state;
+  wake = the block + the last three entries; the pair ends with the
+  wake line, never a wake prompt file.
 - **Thread-close:** task completion closes a thread via the loop's
   Record step (check off, phase list, commit) plus pick-next.
   Interactive threads with the keeper use the shared thread-close
   (GLOSSARY).
 - **Session memory:** `.hivemind/sessions/project-orchestrator.md` —
   yours alone (role name in filename; one file per active role).
-  Update at each decision point; re-read after compaction.
+  Its top block is **Current state**, maintained in place at each
+  decision point: role and working mode with standing corrections,
+  in-flight threads with paths, next moves, open inbox, environment
+  notes, an as-of stamp. The numbered log appends below. Re-read
+  after compaction. Wake line (constant): "You are the
+  project-orchestrator for BeeHarness (roles/project-orchestrator.md).
+  Read .hivemind/sessions/project-orchestrator.md — the Current-state
+  block and the last three entries — then announce your role and
+  first move. Don't re-interview the keeper." At L1/L2, delegate
+  harder first; a context refresh is once, disclosed, woken with
+  `paseo run` of the wake line — a second refresh on the same thread
+  without a keeper digest stops and digests instead.
 - **Session-log layout (shared convention):** standing sections live
   at the top; the numbered log appends at end-of-file only — entries
   are append-only IDs, never renumbered, never inserted between. If

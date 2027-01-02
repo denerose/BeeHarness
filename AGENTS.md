@@ -128,6 +128,12 @@ elsewhere.
   hands the keeper a **wake prompt** (fenced markdown: who it is, how
   to pick up; the files carry the content, the prompt is the
   pointer).
+- Handoff files are RETIRED (2027-01-02): no `.pi/handoff-*.md`.
+  The session memory's top block (Current state, maintained in
+  place at each decision point) is the state; wake = the block +
+  the last three entries; the constant **wake line** lives in each
+  role file's Continuity section, printed on demand, and a successor
+  is woken with `paseo run` of it when no peer session is awake.
 - When a thread of work completes mid-session (**thread-close**,
   GLOSSARY): update your session log, offer durable bits for promotion,
   park new deferrals, then recommend the next move. Either party may
