@@ -91,6 +91,11 @@ task-3: done 2027-01-02T22:42:32+11:00 by bee record: .hivemind/logbook/2027-01-
 task-4: done 2027-01-02T22:45:09+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task4-verify-r2.md
 task-5: done 2027-01-02T23:02:08+11:00 by bee record: /home/saphron/BeeHarness-task-inbox-lifecycle/.hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task5-verify-r1.md
 task-6: done 2027-01-02T23:04:15+11:00 by bee record: /home/saphron/BeeHarness-task-inbox-lifecycle/.hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task6-verify-r1.md
+task-7: done 2027-01-02T23:52:06+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task7-verify-r2.md
+task-8: done 2027-01-02T23:52:06+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task8-verify-r2.md
+task-9: done 2027-01-02T23:52:06+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task9-verify-r2.md
+task-10: done 2027-01-02T23:52:06+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task10-verify-r2.md
+task-11: done 2027-01-02T23:52:06+11:00 by bee record: .hivemind/logbook/2027-01-02-po-p11-semi-autonomous-loop-task11-verify-r2.md
 -->
 
 Corpus context (scripts/plan-census.sh over `.hivemind/plans` + `.hivemind/logbook`):
@@ -369,7 +374,7 @@ step ~648 area), `tests/bee-init.test.mjs`
 **Provides:** the bee-stop-and-ask skill; one invocation line at the
 named steps of each loop skill
 
-- [ ] Step: write the skill. House structure (front matter `kit:
+- [x] Step: write the skill. House structure (front matter `kit:
   thinking`, name, description), plain language. Content:
   ```markdown path=skills/thinking/bee-stop-and-ask/SKILL.md shape-only
   ---
@@ -409,7 +414,7 @@ named steps of each loop skill
   the block above is the required skeleton — the implementer writes
   it out with the standard's completeness, keeping the table rows
   and gate list verbatim.
-- [ ] Step: invocation lines (the "hooks" — law text, no pi hook
+- [x] Step: invocation lines (the "hooks" — law text, no pi hook
   code). Insert ONE line at each named step, same wording in all
   three skills:
   `At this step run the bee-stop-and-ask check: gates → the keeper;
@@ -418,15 +423,15 @@ named steps of each loop skill
   States); bee-verify: end of "Run the command" (before "Judgment
   you keep"); bee-review: end of "What to judge" (before "Report").
   Nothing else in those skills changes.
-- [ ] Step: verification — the chained grep (machine check below)
+- [x] Step: verification — the chained grep (machine check below)
   proves ≥ 1 `bee-stop-and-ask` mention in each of the four files;
   the new file's front matter carries `kit: thinking` and `name:
   bee-stop-and-ask` (grep both — nothing in the repo parses skill
   front matter automatically; structure-check validates file homes
   only, and the path `skills/thinking/bee-stop-and-ask/SKILL.md`
   matches the map).
-- [ ] Step: full suite green (structure-check runs in the suite).
-- [ ] Commit: `add bee-stop-and-ask skill and loop invocation lines`
+- [x] Step: full suite green (structure-check runs in the suite).
+- [x] Commit: `add bee-stop-and-ask skill and loop invocation lines`
 
 ## Task 8: dispatch one-liners in the six dispatching skills
 
@@ -439,7 +444,7 @@ named steps of each loop skill
 **Depends on:** task 4
 **Provides:** the only-way-to-get-a-model law line, everywhere models are chosen
 
-- [ ] Step: insert this exact line in each of the six skills (in the
+- [x] Step: insert this exact line in each of the six skills (in the
   section that dispatches — bee-loop: "The cycle, per task";
   plan-review: its "## Cold dispatch" section; bee-review/bee-verify/
   bee-skill-tester/bee-argue: their dispatch or setup sections —
@@ -449,7 +454,7 @@ named steps of each loop skill
   review); the backup is once, on primary unavailability only; two
   empty results = stop and escalate. The Record step logs \`model:\`
   and \`thinking:\` — a record without them is not evidence.`
-- [ ] Step: LAUNCH-CWD CHECK (IN-029, the fourth launch fix) — in
+- [x] Step: LAUNCH-CWD CHECK (IN-029, the fourth launch fix) — in
   bee-loop's dispatch section, immediately after the model line,
   add: `After the agent spawns, verify its observed launch cwd (from
   its first report or `pwd` in the dispatch transcript) is the task
@@ -459,18 +464,18 @@ named steps of each loop skill
   dispatches.` This is the scripted launch-cwd check the design's
   determinism split assigns; the judgment (is the report genuine)
   stays with the loop.
-- [ ] Step: Record-step evidence rule lands with the same line (it is
+- [x] Step: Record-step evidence rule lands with the same line (it is
   the line's last sentence) — IN-022's "empty reviewer output is
   failed evidence" is the `two empty results` clause; bee-review and
   bee-plan-review get one extra sentence in their report sections:
   `An empty reviewer result is failed evidence, never a pass — one
   bounded retry, then the round fails.` (bounded retry: two empty
   results total, then stop — per the dispatch design rule 6.)
-- [ ] Step: verification — `grep -l "bee dispatch"` returns all six
+- [x] Step: verification — `grep -l "bee dispatch"` returns all six
   files; `node bin/bee.js dispatch check` exits 0 (the table the
   skills cite is valid).
-- [ ] Step: full suite green.
-- [ ] Commit: `dispatch policy lines in the six dispatching skills`
+- [x] Step: full suite green.
+- [x] Commit: `dispatch policy lines in the six dispatching skills`
 
 ## Task 9: relay + level law lines in bee-relay and both role files
 
@@ -479,7 +484,7 @@ named steps of each loop skill
 **Depends on:** tasks 2, 3
 **Provides:** the role-gated relay law (R-amendments)
 
-- [ ] Step: bee-relay gains one law paragraph as a NEW section (the
+- [x] Step: bee-relay gains one law paragraph as a NEW section (the
   skill has no enforced-template section today; this creates it),
   scoped to the inbox relay item so it cannot contradict the
   existing keeper-passed relay-block contract (numbered items,
@@ -500,24 +505,24 @@ named steps of each loop skill
   this law. At L1/L2 the relay is role-gated at design altitude,
   not keeper-gated; at L0 it stays keeper-passed.
   ```
-- [ ] Step: `roles/power-planner.md` — amend the relay/entry law: at
+- [x] Step: `roles/power-planner.md` — amend the relay/entry law: at
   L1/L2, PP enters via a relay item into its standing session (L0's
   never-a-subagent, keeper-opened-only stands unchanged); and one
   line in its boundaries section: `never edit the level or the gate
   list — \`bee level\` reads; the keeper edits .hivemind/config.toon
   by hand.` Place both where the existing relay and boundary lines
   live (grep `relay` and `boundaries` in the file; ≥ 2 sites).
-- [ ] Step: `roles/project-orchestrator.md` — amend the escalation
+- [x] Step: `roles/project-orchestrator.md` — amend the escalation
   law: inside a ratified design at L1/L2, PO's forks go to PP as a
   relay item (`bee inbox relay power-planner <record> --row
   <phase>` + `bee ping`), not to the keeper; appeals and the gate
   list stay the keeper's; L0 behavior (cards) unchanged; plus the
   same never-edit-the-level line in its boundaries. Grep
   `escalat` for the site.
-- [ ] Step: verification — `grep -c "bee inbox relay"` ≥ 1 in the PO
+- [x] Step: verification — `grep -c "bee inbox relay"` ≥ 1 in the PO
   role file; `grep -c "never edit the level"` ≥ 1 in both role
   files; `grep -c "role-gated"` ≥ 1 in bee-relay. Full suite green.
-- [ ] Commit: `relay and level law in bee-relay and role files`
+- [x] Commit: `relay and level law in bee-relay and role files`
 
 ## Task 10: handoffs retired
 
@@ -532,7 +537,7 @@ gitignored, so deletion is a filesystem act, not a commit act)
 collisions by sequencing after it)
 **Provides:** the Current-state block + wake line continuity model
 
-- [ ] Step: bee-handoff shrinks — the skill becomes: update the
+- [x] Step: bee-handoff shrinks — the skill becomes: update the
   session memory's Current-state block, append the closing entry,
   print the role's wake line. Delete every step about writing
   `.pi/handoff-<role>.md` and absorbing the session into it; keep
@@ -547,13 +552,13 @@ collisions by sequencing after it)
   WAKE LINE (power-planner): same shape, power-planner paths.
   WAKE LINE (keeper-secretary): same shape, keeper-secretary paths.
   ```
-- [ ] Step: bee-pickup-handoff drops the handoff read — boot sequence
+- [x] Step: bee-pickup-handoff drops the handoff read — boot sequence
   becomes: read the session memory (block + last three entries) →
   re-read law files changed since the last entry → verify state
   against the repo → announce role and first move. No handoff file
   is read at any step; the skill's name stays (it is the wake
   entry point).
-- [ ] Step: role files — each role's Continuity section gains the
+- [x] Step: role files — each role's Continuity section gains the
   constant wake line (as above, that role's own) and loses the
   handoff-file law. Known sites: power-planner lines ~160–178
   (handoff write/read pair) → replaced by: Current-state block
@@ -564,7 +569,7 @@ collisions by sequencing after it)
   refresh on the same thread without a keeper digest stops and
   digests instead`); project-orchestrator lines ~112–115 → the same
   shape, keeping the crash-recovery-not-scheduling distinction.
-- [ ] Step: AGENTS.md — two sites. (1) The context-management bullet
+- [x] Step: AGENTS.md — two sites. (1) The context-management bullet
   in "Rules of engagement" (~line 121: "Context management follows
   the role file's continuity protocol — a handoff (`bee-handoff` /
   `bee-pickup-handoff`) is a same-role context refresh…") amends to
@@ -575,31 +580,31 @@ collisions by sequencing after it)
   gains: the top block is Current state, maintained in place at
   each decision point; wake = block + last three entries; the
   constant wake line lives in each role file's Continuity section.
-- [ ] Step: GLOSSARY — amend the `handoff` entry (now: the shrunk
+- [x] Step: GLOSSARY — amend the `handoff` entry (now: the shrunk
   bee-handoff act — block update + entry + wake line) and CREATE a
   `wake prompt` entry (none exists today; the term appears only
   inside the handoff entry): the constant wake line in the role
   file's Continuity section; printed on demand. Keep entries short;
   house TOON-adjacent format as the file already uses.
-- [ ] Step: boundary design — the §1 ("Own continuity surfaces stay
+- [x] Step: boundary design — the §1 ("Own continuity surfaces stay
   writable") `.pi/handoff-power-planner.md` clause is dropped —
   session memory already names itself there — leaving session
   memory as PP's one continuity surface. Also adjust §4's
   foundations bullet ("the two continuity files" counts the retired
   handoff pair) to "PP's continuity file" so the live design stays
   internally consistent with the amended §1.
-- [ ] Step: delete the old handoff files on disk (`.pi/handoff-*.md`)
+- [x] Step: delete the old handoff files on disk (`.pi/handoff-*.md`)
   — each role deletes its own; po deletes both if present (the PP
   one is unowned since PP's session ended). They are gitignored;
   nothing to commit for them.
-- [ ] Step: verification — `grep -rc "handoff-project-orchestrator\|handoff-power-planner"`
+- [x] Step: verification — `grep -rc "handoff-project-orchestrator\|handoff-power-planner"`
   over roles/, skills/, AGENTS.md, docs/ = 0 hits outside the
   designs' historical records; structure check green; cold-read
   test from the handoffs-retired design: a fresh context holding
   ONLY the wake line and the memory file can state role and first
   move (assert the wake lines name the memory path — grep ≥ 1).
-- [ ] Step: full suite green.
-- [ ] Commit: `retire handoffs for current-state block and wake line`
+- [x] Step: full suite green.
+- [x] Commit: `retire handoffs for current-state block and wake line`
 
 ## Task 11: adoption.md levels section
 
@@ -607,7 +612,7 @@ collisions by sequencing after it)
 **Depends on:** tasks 2, 3, 7 (documents what those build)
 **Provides:** the shipped user-facing description of levels
 
-- [ ] Step: add `## Levels` after the roles section: L0/L1/L2
+- [x] Step: add `## Levels` after the roles section: L0/L1/L2
   definitions (verbatim semantics from the design), the irreducible
   gate list, `bee level` as the pure read, the keeper edits
   `.hivemind/config.toon` by hand and there is no write command,
@@ -615,12 +620,12 @@ collisions by sequencing after it)
   relay` — what, path, row), and `bee ping` for the standing-session
   send. Same register as the rest of the file; no status prose
   (bee-plan rule 7).
-- [ ] Step: verification — `grep -c "## Levels"` ≥ 1; `grep -c "bee level"`
+- [x] Step: verification — `grep -c "## Levels"` ≥ 1; `grep -c "bee level"`
   ≥ 1; the doc's init section still matches the Task 6 behavior.
-- [ ] Step: full suite green (the adoption test in bee-init asserts
+- [x] Step: full suite green (the adoption test in bee-init asserts
   doc invariants — extend it: ≥ 1 assertion that `## Levels` and
   `bee level` appear).
-- [ ] Commit: `adoption doc gains the levels section`
+- [x] Commit: `adoption doc gains the levels section`
 
 ## Phase exit
 
