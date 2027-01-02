@@ -349,3 +349,39 @@ A future implementation phase and plan; `bee init`; the machine
 registry; `bee role`; the adoption and session documentation; the
 managed `AGENTS.md` block; migration of the deferred ADR-routing role
 copies; CLI and migration tests.
+
+## Addendum (2027-01-02, keeper rulings — pending rectification)
+
+`bee update` is retired. `bee init` is the only command that puts a
+consumer in step with the harness it runs from; the CLI never pulls the
+harness — the keeper syncs it with git. Sections 3, 6, 7 and 8 describe a
+command that no longer exists. What replaces them:
+
+1. **No pull, no re-exec, no harness clean-worktree guard.** The CLI runs
+   the harness checkout it is in. Stage A and the one-shot guard are gone.
+2. **No consumer dirty check.** This work does no git on the consumer: it
+   removes files that byte-match central and rewrites the fenced managed
+   region; content comparison is the safety, not git state.
+   `blocked-dirty` is gone as a classification. Nothing is committed,
+   stashed, or pushed.
+3. **`bee init` removes legacy copies.** A consumer file whose path and
+   name match a central role or generic template, plus the copied
+   `roles/README.md`, is removed when its bytes match the current central
+   file or any version of it on central `main` history (D3). Anything
+   else stays and is reported `review-required` with the two choices
+   (remove it, or declare it an explicit override). Runs on every
+   `bee init`; a repo with nothing to remove reports nothing.
+4. **`--check` stays a pure report** — never blocked by a precondition
+   that only matters for writes.
+5. **The registry commit** is the harness HEAD `bee init` ran with; init
+   already writes it.
+6. **Per-repo result lines** (init): `removed <path>` per legacy copy,
+   `review-required <path>` per unresolved one, managed-block state,
+   registry line. Exit nonzero only on `review-required` or a failed
+   write.
+7. **Not this design's:** `bee` absent from PATH for non-login
+   (Paseo-launched) shells. `bee init` detects it and names the fix; the
+   machine's launch environment owns the entry. On the P13 row, item 8.
+
+The dogfood record's defects 1–4 and questions a–d each concern a part
+that no longer exists.
