@@ -68,6 +68,9 @@ function fixtureRepo(opts = {}) {
     fs.writeFileSync(path.join(dir, '.hivemind', 'phases', 'TEMPLATE.md'),
       opts.templateFile);
   }
+  if (opts.gitignore) {
+    fs.writeFileSync(path.join(dir, '.gitignore'), opts.gitignore);
+  }
   if (opts.designDocs) {
     fs.mkdirSync(path.join(dir, '.hivemind', 'designs'), { recursive: true });
     for (const d of opts.designDocs) {
@@ -680,4 +683,49 @@ test('recovery: refused implement on an already-stamped doc recovers the row ann
   const doc = fs.readFileSync(
     path.join(fx.dir, '.hivemind', 'designs', 'design-done.md'), 'utf8');
   assert.match(doc, /^merge: 0aaaaaa$/m);
+});
+
+// ---- suite gate hydrates local-fluid files (P12 Task 6) ----
+
+test('suite gate sees local-fluid files; glob/absent/negated paths never gate-fatal', () => {
+  const fx = fixtureRepo({
+    gitignore: ['fluid.txt', 'fluid-dir/*', '!fluid-dir/KEEP.md', 'noise-*.log',
+      'absent.txt', ''].join('\n'),
+    suite: 'test -f fluid.txt && test -f fluid-dir/x/y.md ' +
+      '&& ! test -e fluid-dir/KEEP.md && ! test -e noise-1.log',
+  });
+  runInventory(fx, 9);
+  fs.writeFileSync(path.join(fx.dir, 'fluid.txt'), 'plain fluid\n');
+  fs.mkdirSync(path.join(fx.dir, 'fluid-dir', 'x'), { recursive: true });
+  fs.writeFileSync(path.join(fx.dir, 'fluid-dir', 'x', 'y.md'), 'glob fluid\n');
+  fs.writeFileSync(path.join(fx.dir, 'fluid-dir', 'KEEP.md'), 'negated\n');
+  fs.writeFileSync(path.join(fx.dir, 'noise-1.log'), 'unrelated glob\n');
+  // fixture decisions file rides outside the repo; the inventory is
+  // committed state the close reads — commit it (fluid files stay ignored)
+  fx.git('add -A && git commit -qm inventory');
+  const r = run(['phase', 'close', '4', '--root', fx.dir]);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /1 · gate · /);
+  assert.equal(/gate · FAIL/.test(r.out), false);
+  assert.deepEqual(worktreePaths(fx), [fx.dir]); // temp worktree cleaned
+});
+
+test('suite gate: hydration stays best-effort when a fluid path is unreadable', () => {
+  const fx = fixtureRepo({
+    gitignore: 'fluid.txt\nbroken/\n',
+    suite: 'test -f fluid.txt',
+  });
+  runInventory(fx, 9);
+  fs.writeFileSync(path.join(fx.dir, 'fluid.txt'), 'plain fluid\n');
+  fs.mkdirSync(path.join(fx.dir, 'broken'));
+  fs.writeFileSync(path.join(fx.dir, 'broken', 's.txt'), 'x\n');
+  fs.chmodSync(path.join(fx.dir, 'broken', 's.txt'), 0o000);
+  try {
+    fx.git('add -A && git commit -qm inventory');
+    const r = run(['phase', 'close', '4', '--root', fx.dir]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.equal(/gate · FAIL/.test(r.out), false);
+  } finally {
+    fs.chmodSync(path.join(fx.dir, 'broken', 's.txt'), 0o600);
+  }
 });
