@@ -421,8 +421,18 @@ id: IN-041
 addressee: power-planner
 origin: keeper
 ref: -
-text: KEEPER ASK, filed by KS — one design input for the LIVE read-only-boundary design (designs/2027-01-02-pp-read-only-boundary.md), to settle with the keeper IN THIS DESIGN before P13's plan is drafted (bee-plan rule 0: unresolved inputs block drafting; precedent IN-013). Context: the IN-033 thread surfaced harness process bugs in the inbox lifecycle — an item whose matter was resolved stayed open (KS closed it on the keeper's explicit word). The keeper ruled: the item existed legitimately and should have been closed at resolution; the failure is process. The question to settle in the design, keeper not yet ruled — bring options, do not pick: WHO closes an item at resolution (keeper rejected sender-closes and KS's addressee-only framing), WHAT triggers the close, and WHAT CLI mechanics it needs (today: no explicit take; list --for stamps taken on read, see IN-028; keeper-origin items gate done on the keeper's word). Also fold in, as ruled: inbox items are not design docs — durable content lives in durable records, items point there (IN-030/IN-013 are the pattern to stop, not retcon). Process note from the keeper, binding on KS: the keeper's words are rulings at their stated scope — KS over-fit them twice (IN-037/038 sender-closes; IN-039 shouldn't-have-existed), four supersessions in one thread; KS files future rulings verbatim-shaped and asks before generalizing.
+text: FROM THE KEEPER (filed by KS, settled in conversation) — two things for the live read-only-boundary design (designs/2027-01-02-pp-read-only-boundary.md), settle before P13's plan is drafted. 1) Process bug, to design: IN-033 resolved but stayed open — nothing in the harness closes an item at resolution. Design who closes it, what triggers the close, and the CLI mechanics needed (no explicit take today; list --for stamps taken on read, IN-028; keeper-origin done gated on the keeper's word). Bring options. 2) Ruled: inbox items are not design docs — durable content lives in durable records; items point there (IN-030, IN-013 are the pattern to stop, not retcon).
 state: open
 opened: 2027-01-02T15:09:22+11:00
+taken: -
+done: -
+
+id: IN-042
+addressee: power-planner
+origin: keeper-secretary
+ref: .hivemind/suggestions/2027-01-02-ks-inbox-churn-for-role-review.md
+text: KS ROLE REVIEW INPUT, keeper-directed — read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-ks-inbox-churn-for-role-review.md when the KS role comes under review. The keeper's own words: 'This was VERY bad.' It records today's filing failure over the IN-033 thread (five items filed where one was needed, two invented rules, a supersede chain, five churn commits) and proposes three mandate lines for roles/keeper-secretary.md: settle content before filing; rulings land verbatim at stated scope; one item per thread. Separate thread from IN-041 — that one is design input, this one is role law.
+state: open
+opened: 2027-01-02T15:16:20+11:00
 taken: -
 done: -
