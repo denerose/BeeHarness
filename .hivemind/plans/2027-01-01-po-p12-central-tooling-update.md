@@ -85,6 +85,10 @@ task-5: implemented 2027-01-02T15:37:16+11:00 by project-orchestrator
 task-5: verified 2027-01-02T15:37:22+11:00 by project-orchestrator
 task-5: reviewed 2027-01-02T15:47:13+11:00 by project-orchestrator
 task-5: done 2027-01-02T15:47:13+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task5-verify-r1.md
+task-7: implemented 2027-01-02T15:55:45+11:00 by project-orchestrator
+task-7: verified 2027-01-02T15:55:54+11:00 by project-orchestrator
+task-7: reviewed 2027-01-02T16:32:59+11:00 by project-orchestrator
+task-7: done 2027-01-02T16:32:59+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task7-verify-r2.md
 -->
 
 ## Plan decisions and execution seams
@@ -212,13 +216,13 @@ task-5: done 2027-01-02T15:47:13+11:00 by project-orchestrator record: .hivemind
 **Depends on:** tasks 1, 2, and 5
 **Provides:** user-facing central ownership/update instructions and no consumer-local-role assumption in shipped guidance
 
-- [ ] Rewrite adoption prerequisites and update instructions around `bee update [--check] [--repo]`. Document central roles/templates, explicit overrides, no copies for new repos, last-successfully-applied registry semantics, review-required choices, and no automatic consumer commits or agent-context reloads. Keep project/machine/harness state ownership distinct.
-- [ ] Change how-to-be-a-bee's role pointer to `bee role list` and `bee role show <name>`. Change both handoff skills' role-law reading/boot instructions to resolve role text through `bee role show` or `bee role path` rather than assuming a consumer copy; retain repo-local law paths for the harness's own AGENTS and glossary. Run the bee-native skill lifecycle for both edited skills: bee-skill-write for the revision, cold bee-skill-tester comprehension, and bee-skill-review with every dimension blocking. Empty responses are failed evidence under IN-022.
-- [ ] Change `scripts/design.sh` empty-design and wrong-location guidance so it does not tell new consumers to copy a now-absent local TEMPLATE. Point to `bee design new` and the resolved template through the CLI surface. Keep machine-block behavior unchanged.
-- [ ] Update the seeded glossary role text in `TEMPLATE_GLOSSARY_SEED` to name `bee role list/show` rather than copied consumer roles. Update the CLI header/global help and init help to include role/update and copy-free behavior. Do not rewrite the harness's working `skills/GLOSSARY.md` merely to mirror the seed.
-- [ ] Add or adjust deterministic assertions for managed-block pointers, seed role text, design guidance, and docs links. Search the named shipped surfaces for stale consumer-copy/update instructions and correct every hit within this task's targets; do not change central README descriptions of the harness's own `roles/` directory.
-- [ ] Run `node --test tests/bee-init.test.mjs tests/bee-design.test.mjs tests/bee-adr-routing.test.mjs && grep -q 'bee update' docs/adoption.md && grep -q 'bee role show' docs/guidance/how-to-be-a-bee.md && grep -q 'bee role show' skills/thinking/bee-pickup-handoff/SKILL.md && grep -q 'bee role show' skills/thinking/bee-handoff/SKILL.md` — all pass; attach both skills' cold-test and skill-review evidence to task 7's review record.
-- [ ] Commit: `document central tooling and update workflow`
+- [x] Rewrite adoption prerequisites and update instructions around `bee update [--check] [--repo]`. Document central roles/templates, explicit overrides, no copies for new repos, last-successfully-applied registry semantics, review-required choices, and no automatic consumer commits or agent-context reloads. Keep project/machine/harness state ownership distinct.
+- [x] Change how-to-be-a-bee's role pointer to `bee role list` and `bee role show <name>`. Change both handoff skills' role-law reading/boot instructions to resolve role text through `bee role show` or `bee role path` rather than assuming a consumer copy; retain repo-local law paths for the harness's own AGENTS and glossary. Run the bee-native skill lifecycle for both edited skills: bee-skill-write for the revision, cold bee-skill-tester comprehension, and bee-skill-review with every dimension blocking. Empty responses are failed evidence under IN-022.
+- [x] Change `scripts/design.sh` empty-design and wrong-location guidance so it does not tell new consumers to copy a now-absent local TEMPLATE. Point to `bee design new` and the resolved template through the CLI surface. Keep machine-block behavior unchanged.
+- [x] Update the seeded glossary role text in `TEMPLATE_GLOSSARY_SEED` to name `bee role list/show` rather than copied consumer roles. Update the CLI header/global help and init help to include role/update and copy-free behavior. Do not rewrite the harness's working `skills/GLOSSARY.md` merely to mirror the seed.
+- [x] Add or adjust deterministic assertions for managed-block pointers, seed role text, design guidance, and docs links. Search the named shipped surfaces for stale consumer-copy/update instructions and correct every hit within this task's targets; do not change central README descriptions of the harness's own `roles/` directory.
+- [x] Run `node --test tests/bee-init.test.mjs tests/bee-design.test.mjs tests/bee-adr-routing.test.mjs && grep -q 'bee update' docs/adoption.md && grep -q 'bee role show' docs/guidance/how-to-be-a-bee.md && grep -q 'bee role show' skills/thinking/bee-pickup-handoff/SKILL.md && grep -q 'bee role show' skills/thinking/bee-handoff/SKILL.md` — all pass; attach both skills' cold-test and skill-review evidence to task 7's review record.
+- [x] Commit: `document central tooling and update workflow`
 
 ## Task 8: Full acceptance battery and dogfood preparation
 
