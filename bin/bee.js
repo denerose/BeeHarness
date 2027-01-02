@@ -116,6 +116,9 @@ usage:
   bee worktree create <phase>-<slug>
              | merge <slug>
              | abandon <slug>
+  bee level   [--repo <dir>] — read the automation level (no write command)
+  bee dispatch <task-type> | list | check — the model allow-list
+  bee ping <role> <inbox-id> [--from <role>] [--machine <dir>]
   bee help | version
 
   --check   never write; report what would happen
@@ -180,6 +183,15 @@ export function run(argv) {
   }
   if (cmd === 'phase') {
     return cmdPhase(rest);
+  }
+  if (cmd === 'level') {
+    return cmdLevel(rest);
+  }
+  if (cmd === 'dispatch') {
+    return cmdDispatch(rest);
+  }
+  if (cmd === 'ping') {
+    return cmdPing(rest);
   }
   if (cmd === 'worktree') {
     return cmdWorktree(rest);
@@ -891,6 +903,25 @@ function cmdInit(rest) {
   const machine = machineStoreReport(f.values.machine,
     !!f.values.check, consumer, removal.reviewCount);
 
+  // Paseo PATH probe (P11 task 6, diagnostic only — never an exit
+  // factor): the Paseo daemon's PATH skips ~/.local/bin, so the
+  // managed block's `bee …` lines fail for daemon-launched agents
+  // even on a working install. Probe as a non-login shell sees it;
+  // BEE_PROBE_PATH overrides the probe list (the test seam).
+  const probePath = process.env.BEE_PROBE_PATH ||
+    '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+  // Absolute /bin/sh: the probe PATH replaces PATH wholesale, and a
+  // probe list without a shell dir (a single-dir BEE_PROBE_PATH)
+  // must still spawn the probe — the question is bee's resolvability,
+  // never sh's.
+  const probe = spawnSync('/bin/sh', ['-c', 'command -v bee'],
+    { encoding: 'utf8', env: { ...process.env, PATH: probePath } });
+  const pathNote = probe.status === 0 ? '' :
+    `bee init: note — 'bee' is not on PATH for non-login shells (the ` +
+    `Paseo daemon's PATH skips ~/.local/bin); fix: symlink ` +
+    `~/.local/bin/bee into /usr/local/bin, or add ~/.local/bin to ` +
+    `the daemon's PATH\n`;
+
   // Scaffold (or the harness-repo skip) runs last in both modes;
   // --check reports without writing. The managed block is the
   // final scaffold item.
@@ -898,7 +929,7 @@ function cmdInit(rest) {
   return {
     code: [reg, removal, machine, scaffold]
       .some((r) => r.code === 1) ? 1 : 0,
-    out: reg.out + removal.out + machine.out + scaffold.out,
+    out: reg.out + pathNote + removal.out + machine.out + scaffold.out,
     err: reg.err + removal.err + machine.err + scaffold.err,
   };
 }
@@ -1565,17 +1596,22 @@ const INBOX_USAGE = `bee inbox — items waiting on someone (a queue, not a docu
 usage:
   bee inbox list [--for <addressee>] [--full] [--check]
   bee inbox add <addressee> <text> [--origin <role>] [--ref <path>] [--check]
+  bee inbox relay <addressee> <record-path> [--row <phase>] [--note <line>]
+  bee inbox take <id>
+  bee inbox edit <id> --text <text>
   bee inbox show <id> [--full]
   bee inbox done <id> [--note <how>] [--check]
   bee inbox render [--status <path>] [--check]
   bee capture "<thought>" [--check]
 
 flags:
-  --for <addressee>  filter by addressee; a --for read marks matching
-                     open items taken (no claim command this phase)
+  --for <addressee>  filter by addressee; a pure read (claim with
+                     bee inbox take <id>)
   --origin <role>    provenance on add (default: bee; capture: capture)
   --ref <path>       optional pointer riding the item (default: -)
-  --note <how>       how it was resolved (recorded on done)
+  --row <phase>      the phase row a relay links (default: -)
+  --note <how>       how it was resolved (recorded on done); on relay:
+                     the one-line what — never a gate or an instruction
   --status <path>    status file the render writes (derived view;
                      render default .hivemind/status.md; add/done/
                      capture accept it to refresh the view in the
@@ -1722,6 +1758,9 @@ function cmdInbox(rest) {
     return inboxList(sub === 'list' ? rest.slice(1) : rest);
   }
   if (sub === 'add') return inboxAdd(rest.slice(1));
+  if (sub === 'relay') return inboxRelay(rest.slice(1));
+  if (sub === 'take') return inboxTake(rest.slice(1));
+  if (sub === 'edit') return inboxEdit(rest.slice(1));
   if (sub === 'show') return inboxShow(rest.slice(1));
   if (sub === 'done') return inboxDone(rest.slice(1));
   if (sub === 'render') return inboxRender(rest.slice(1));
@@ -1797,6 +1836,56 @@ function inboxAdd(args) {
   });
 }
 
+// The enforced relay form (read-only boundary design §6b): the item
+// text is composed mechanically from exactly three parts — the
+// one-line what (the note), the durable record's path, and the row —
+// so gates, timing, and recipient state have no free-text channel.
+// The record must exist on disk: a relay to nothing is refuseable.
+function inboxRelay(args) {
+  const f = flags(args, {
+    row: { type: 'string' },
+    note: { type: 'string' },
+    origin: { type: 'string' },
+    check: { type: 'boolean' },
+    store: { type: 'string' },
+    status: { type: 'string' },
+  }, true);
+  if (f.error) return inboxUsageErr(f.error);
+  const pos = f.positionals;
+  if (pos.length !== 2) {
+    return inboxUsageErr(
+      'bee inbox relay: expected <addressee> <record-path>');
+  }
+  const [addressee, recordPath] = pos;
+  if (addressee === '' || recordPath === '') {
+    return inboxUsageErr(
+      'bee inbox relay: <addressee> and <record-path> must not be empty');
+  }
+  if (f.values.note !== undefined && f.values.note.includes('\n')) {
+    return { code: 1, out: '',
+      err: 'bee inbox: field values must be single-line\n' };
+  }
+  const resolved = path.resolve(recordPath);
+  if (!fs.existsSync(resolved)) {
+    return { code: 1, out: '',
+      err: `bee inbox relay: no such record ${recordPath}\n` };
+  }
+  const what = f.values.note || 'relay';
+  const text = `${what} · record: ${resolved} · row: ${f.values.row || '-'}`;
+  const sp = storePathOf(f.values.store, 'inbox relay');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  return inboxAddItem({
+    storePath: sp.path,
+    addressee,
+    text,
+    origin: f.values.origin,
+    ref: resolved,
+    check: f.values.check,
+    verb: 'relayed',
+    statusFlag: f.values.status,
+  });
+}
+
 // P9 task 1 — the origin class split: keeper-origin items (the
 // keeper's own thoughts) pin above agent-origin items in every
 // view; age order holds within each class. The list and the
@@ -1863,10 +1952,6 @@ function inboxList(args) {
   if (r.err) return { code: 1, out: '', err: r.err };
   const items = r.items;
   const isFor = f.values.for !== undefined;
-  const toStamp = isFor
-    ? items.filter((it) => it.state === 'open' &&
-        it.addressee === f.values.for)
-    : [];
   const view = items.filter((it) => it.state !== 'done' &&
     (!isFor || it.addressee === f.values.for));
   if (view.length === 0) {
@@ -1878,10 +1963,6 @@ function inboxList(args) {
   const oldest = view.reduce((a, b) =>
     Date.parse(a.opened) <= Date.parse(b.opened) ? a : b);
   let out = `${view.length} open · oldest ${ageOf(oldest.opened)}\n`;
-  if (toStamp.length > 0) {
-    out += (f.values.check ? '--check: would mark taken: '
-      : 'marked taken: ') + toStamp.map((i) => i.id).join(', ') + '\n';
-  }
   for (const grp of inboxGroupBlocks(view)) {
     out += `\n${grp.name} (${grp.items.length} open · oldest ` +
       `${ageOf(oldestOf(grp.items).opened)}):\n`;
@@ -1904,15 +1985,96 @@ function inboxList(args) {
       }
     }
   }
-  if (toStamp.length > 0 && !f.values.check) {
-    for (const it of toStamp) {
-      it.state = 'taken';
-      it.taken = isoStampLocal();
-    }
-    const w = writeInbox(sp.path, items);
-    if (w) return { code: 1, out: '', err: w };
-  }
   return { code: 0, out, err: '' };
+}
+
+// Claim an open item: state open → taken, taken field stamped. The
+// store machine (open → taken → done) stays intact; `list --for` is
+// a pure read — claiming is explicit (IN-028's lifecycle).
+function inboxTake(args) {
+  const f = flags(args, { store: { type: 'string' } }, true);
+  if (f.error) return inboxUsageErr(f.error);
+  const pos = f.positionals;
+  if (pos.length !== 1) {
+    return inboxUsageErr('bee inbox take: expected <id>');
+  }
+  const sp = storePathOf(f.values.store, 'bee inbox take');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readInbox(sp.path);
+  if (r.err) return { code: 1, out: '', err: r.err };
+  const it = r.items.find((i) => i.id === pos[0]);
+  if (!it) {
+    return { code: 1, out: '',
+      err: `bee inbox take: no item ${pos[0]} — bee inbox list\n` };
+  }
+  if (it.state === 'done') {
+    return { code: 1, out: '',
+      err: `bee inbox take: ${pos[0]} is done — closed items do not take\n` };
+  }
+  if (it.state === 'taken') {
+    return { code: 1, out: '',
+      err: `bee inbox take: ${pos[0]} is already taken ` +
+        `(${it.taken || 'date unknown'})\n` };
+  }
+  it.state = 'taken';
+  it.taken = isoStampLocal();
+  const w = writeInbox(sp.path, r.items);
+  if (w) return { code: 1, out: '', err: w };
+  return { code: 0,
+    out: `bee inbox take: ${pos[0]} taken — resolve and close with\n` +
+      `bee inbox done ${pos[0]} --note <record>\n`, err: '' };
+}
+
+// Edit an open, unread item's text (IN-042): open and taken: - only.
+// A taken or done item is someone's in-flight state — resolve or
+// re-file instead of editing.
+function inboxEdit(args) {
+  const f = flags(args, {
+    text: { type: 'string' },
+    store: { type: 'string' },
+  }, true);
+  if (f.error) return inboxUsageErr(f.error);
+  const pos = f.positionals;
+  if (pos.length !== 1) {
+    return inboxUsageErr('bee inbox edit: expected <id> --text <text>');
+  }
+  if (f.values.text === undefined) {
+    return inboxUsageErr('bee inbox edit: --text <text> is required');
+  }
+  if (f.values.text.includes('\n')) {
+    return { code: 1, out: '',
+      err: 'bee inbox: field values must be single-line\n' };
+  }
+  const sp = storePathOf(f.values.store, 'bee inbox edit');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  const r = readInbox(sp.path);
+  if (r.err) return { code: 1, out: '', err: r.err };
+  const it = r.items.find((i) => i.id === pos[0]);
+  if (!it) {
+    return { code: 1, out: '',
+      err: `bee inbox edit: no item ${pos[0]} — bee inbox list\n` };
+  }
+  if (it.state === 'done') {
+    return { code: 1, out: '',
+      err: `bee inbox edit: ${pos[0]} is done — closed items do not edit\n` };
+  }
+  if (it.state !== 'open') {
+    return { code: 1, out: '',
+      err: `bee inbox edit: ${pos[0]} is taken (${it.taken || 'date unknown'}) — ` +
+        'resolve or re-file instead\n' };
+  }
+  if (it.taken !== '-') {
+    return { code: 1, out: '',
+      err: `bee inbox edit: ${pos[0]} is taken (${it.taken}) — ` +
+        'resolve or re-file instead\n' };
+  }
+  it.text = f.values.text;
+  it.opened = isoStampLocal();
+  const w = writeInbox(sp.path, r.items);
+  if (w) return { code: 1, out: '', err: w };
+  return { code: 0,
+    out: `bee inbox edit: ${pos[0]} updated — bee inbox show ${pos[0]}\n`,
+    err: '' };
 }
 
 function inboxShow(args) {
@@ -3397,6 +3559,266 @@ function readConsumerOverrides(repoRoot) {
   return { level: fields.level, gates: fields.gates,
     roleOverrides, templateOverrides };
 }
+
+// ---- bee dispatch (P11 task 4): the model allow-list ----------
+// Harness dispatches launched through Paseo choose a model only
+// from this table. One backup per type, used once, only on primary
+// unavailability (credit exhausted, provider down) — never on task
+// failure or empty output: that is infrastructure failure, two
+// empty results then stop and escalate. The Record step logs
+// model: and thinking: from the dispatch; a review record without
+// a table-sourced model line, or naming an unlisted model, is not
+// evidence.
+const DISPATCHES = {
+  implement: { model: 'zai/glm-5.3-flash', thinking: 'medium',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  verify: { model: 'zai/glm-5.3-flash', thinking: 'low',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  'skill-test': { model: 'zai/glm-5.3-flash', thinking: 'medium',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  argue: { model: 'zai/glm-5.3-flash', thinking: 'medium',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  'plan-review': { model: 'zai/glm-5.3-flash', thinking: 'high',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  review: { model: 'zai/glm-5.3-flash', thinking: 'high',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+};
+
+// ---- bee ping (P11 task 5): the relay nudge --------------------
+// A relay is two acts: the inbox item (bee inbox relay) and one
+// paseo send into the standing peer session. This is the thin CLI
+// over the second act: resolve the peer by role name or Paseo
+// label, write a self-identifying prompt file, send with steer
+// pinned (--behavior steer — the semantics never depend on the
+// invoker; from a person the default is interrupt). No peer
+// session: exit 1 telling the sender the L1 contract (the keeper
+// keeps the tabs open; paseo run with the role's wake line is L2's
+// spawn-on-demand, not L1's). Self-identification: --from wins,
+// else exactly one .hivemind/sessions/<role>.md names the sender.
+const PING_ROLES = ['power-planner', 'project-orchestrator',
+  'keeper-secretary'];
+
+function paseoRun(args) {
+  return spawnSync('paseo', args,
+    { encoding: 'utf8', timeout: 30000 });
+}
+
+// Resolve <role> to a running Paseo peer id via `paseo ls --json`.
+// Matches the role name against id/label/name (case-insensitive).
+function pingResolvePeer(role) {
+  const ls = paseoRun(['ls', '--json']);
+  if (ls.error) {
+    return { err: `bee ping: cannot run paseo: ${ls.error.message}\n` };
+  }
+  let agents;
+  try {
+    agents = JSON.parse(ls.stdout || '[]');
+  } catch (e) {
+    return { err: `bee ping: cannot parse paseo ls --json output: ` +
+      `${e.message}\n` };
+  }
+  if (!Array.isArray(agents)) {
+    return { err: 'bee ping: paseo ls --json is not an agent array\n' };
+  }
+  const needle = role.toLowerCase().replace(/[-_ ]+/g, '-');
+  const norm = (v) => v.toLowerCase().replace(/[-_ ]+/g, '-');
+  const live = agents.filter((a) => a.status !== 'closed' &&
+    a.status !== 'archived');
+  const hit = live.find((a) => [a.id, a.label, a.name, a.agentName,
+    a.role].some((v) => typeof v === 'string' &&
+      norm(v).includes(needle)));
+  if (hit === undefined) {
+    return { err: `bee ping: no running session for ${role} — at L1 ` +
+      'the keeper keeps the tabs open; start it, or use paseo run ' +
+      'with the role\'s wake line (L2 spawn-on-demand is not L1\'s)\n' };
+  }
+  return { peer: hit.id !== undefined ? String(hit.id) : role };
+}
+
+// --from wins; else exactly one .hivemind/sessions/<role>.md in the
+// consumer repo names the sender role; zero or several → require
+// --from (a repo running two roles cannot self-identify).
+function pingSelfRole(fromFlag) {
+  if (fromFlag !== undefined) {
+    if (!PING_ROLES.includes(fromFlag)) {
+      return { err: `bee ping: unknown role '${fromFlag}' — one of ` +
+        `${PING_ROLES.join(', ')}\n` };
+    }
+    return { role: fromFlag };
+  }
+  const top = spawnSync('git', ['rev-parse', '--show-toplevel'],
+    { encoding: 'utf8' });
+  const base = top.status === 0 ? top.stdout.trim() : process.cwd();
+  const dir = path.join(base, '.hivemind', 'sessions');
+  let names;
+  try {
+    names = fs.readdirSync(dir).filter((f) => f.endsWith('.md'));
+  } catch (e) {
+    return { err: 'bee ping: cannot self-identify — no ' +
+      '.hivemind/sessions/ here; pass --from <role>\n' };
+  }
+  const hits = names
+    .map((f) => f.replace(/\.md$/, ''))
+    .filter((r) => PING_ROLES.includes(r));
+  if (hits.length !== 1) {
+    return { err: `bee ping: cannot self-identify — ` +
+      `${hits.length === 0 ? 'no' : 'several'} session file(s) here ` +
+      `(${names.join(', ') || 'none'}) — pass --from <role>\n` };
+  }
+  return { role: hits[0] };
+}
+
+function cmdPing(args) {
+  const f = flags(args, { from: { type: 'string' },
+    machine: { type: 'string' } }, true);
+  if (f.error) {
+    const msg = f.error && f.error.message ? f.error.message
+      : String(f.error).replace(/^Error: /, '');
+    return { code: 1, out: '', err: msg + '\n' };
+  }
+  const pos = f.positionals;
+  if (pos.length !== 2) {
+    return { code: 1, out: '',
+      err: 'bee ping: expected <role> <inbox-id>\n' };
+  }
+  const [role, id] = pos;
+  if (!PING_ROLES.includes(role)) {
+    return { code: 1, out: '',
+      err: `bee ping: unknown role '${role}' — one of ` +
+        `${PING_ROLES.join(', ')}\n` };
+  }
+  const self = pingSelfRole(f.values.from);
+  if (self.err) return { code: 1, out: '', err: self.err };
+  const peer = pingResolvePeer(role);
+  if (peer.err) return { code: 1, out: '', err: peer.err };
+  const file = path.join(machineDirOf(f.values.machine), `ping-${id}.txt`);
+  const prompt = `ping from ${self.role}: you have an item ${id} in ` +
+    `your inbox (bee inbox list --for ${role})\n`;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, prompt);
+  } catch (e) {
+    return { code: 1, out: '',
+      err: `bee ping: cannot write ${file}: ${e.message}\n` };
+  }
+  const send = paseoRun(['send', peer.peer,
+    '--prompt-file', file, '--behavior', 'steer', '--no-wait']);
+  if (send.error) {
+    return { code: 1, out: '',
+      err: `bee ping: send failed: ${send.error.message}\n` };
+  }
+  if (send.status !== 0) {
+    return { code: 1, out: '',
+      err: `bee ping: send exited ${send.status}: ` +
+        `${(send.stderr || send.stdout || '').trim()}\n` };
+  }
+  return { code: 0,
+    out: `bee ping: ${id} nudged to ${role} (peer ${peer.peer}) — ` +
+      `they read the item with bee inbox list --for ${role}\n`,
+    err: '' };
+}
+
+// The dispatch design's plan-time work: classify a Paseo spawn's
+// out-of-credit error so callers can apply the once-only backup rule.
+export function isCreditExhausted(errText) {
+  return /out of credit|insufficient (credit|quota)|402/i
+    .test(errText || '');
+}
+
+function cmdDispatch(rest) {
+  const [sub] = rest;
+  if (sub === undefined || sub === 'list') {
+    let out = `${Object.keys(DISPATCHES).length} dispatch type(s)` +
+      (sub === undefined ? ' — bee dispatch <type> prints one\n' : '\n');
+    for (const [type, d] of Object.entries(DISPATCHES)) {
+      out += `${type} · model ${d.model} · thinking ${d.thinking} · ` +
+        `backup ${d.backup} (once, only on primary unavailability)\n`;
+    }
+    return { code: 0, out, err: '' };
+  }
+  if (sub === 'check') {
+    const bad = [];
+    for (const [type, d] of Object.entries(DISPATCHES)) {
+      if (!d.model.includes('/')) bad.push(`${type}: bad model`);
+      if (!['low', 'medium', 'high'].includes(d.thinking)) {
+        bad.push(`${type}: bad thinking`);
+      }
+      if (!d.backup.includes('/')) bad.push(`${type}: bad backup`);
+      if (d.backup.split('/')[0] === d.model.split('/')[0]) {
+        bad.push(`${type}: backup provider matches primary`);
+      }
+    }
+    if (bad.length > 0) {
+      return { code: 1, out: '' ,
+        err: 'bee dispatch: check failed —\n' +
+          bad.map((b) => `  ${b}\n`).join('') };
+    }
+    return { code: 0,
+      out: `bee dispatch: check — ${Object.keys(DISPATCHES).length} ` +
+        'type(s) ok\n', err: '' };
+  }
+  if (DISPATCHES[sub] !== undefined) {
+    const d = DISPATCHES[sub];
+    return { code: 0,
+      out: `bee dispatch: ${sub} · model ${d.model} · thinking ` +
+        `${d.thinking} · backup ${d.backup} (once, only on primary ` +
+        'unavailability)\n', err: '' };
+  }
+  return { code: 1, out: '' ,
+    err: `bee dispatch: unknown type '${sub}' — one of ` +
+      `${Object.keys(DISPATCHES).join(', ')}\n` };
+}
+
+// ---- bee level (P11 task 3): pure read, no write command -----
+// The dial lives in the repo's .hivemind/config.toon; the keeper
+// edits it by hand. This command reads and validates — L0/L1/L2 —
+// and prints the gate list. Levels never change from the CLI.
+function cmdLevel(args) {
+  const f = flags(args, { repo: { type: 'string' } }, true);
+  if (f.error) {
+    const msg = f.error && f.error.message ? f.error.message
+      : String(f.error).replace(/^Error: /, '');
+    return { code: 1, out: '', err: msg + '\n' };
+  }
+  if (f.positionals.length > 0) {
+    return { code: 1, out: '',
+      err: `bee level: unexpected argument '${f.positionals[0]}'\n` };
+  }
+  const dir = f.values.repo ? path.resolve(f.values.repo)
+    : process.cwd();
+  const consumer = gitCommonDirOf(dir);
+  if (consumer.err) {
+    return { code: 1, out: '',
+      err: `bee level: ${consumer.err.replace(/^bee init: /, '')}` };
+  }
+  let root = dir;
+  if (!consumer.notRepo) root = path.dirname(consumer.commonDir);
+  const cfgPath = path.join(root, '.hivemind', 'config.toon');
+  if (!fs.existsSync(cfgPath)) {
+    return { code: 1, out: '',
+      err: `bee level: no config at ${cfgPath} — run bee init\n` };
+  }
+  const cfg = readConsumerOverrides(root);
+  if (cfg.err) {
+    return { code: 1, out: '',
+      err: cfg.err.replace(/^/, 'bee level: ') };
+  }
+  if (cfg.level === undefined) {
+    return { code: 1, out: '',
+      err: `bee level: no 'level' line in ${cfgPath} — ` +
+        'one of L0/L1/L2\n' };
+  }
+  if (!['L0', 'L1', 'L2'].includes(cfg.level)) {
+    return { code: 1, out: '',
+      err: `bee level: invalid level '${cfg.level}' in ${cfgPath} — ` +
+        'one of L0/L1/L2; the keeper edits the config by hand\n' };
+  }
+  return { code: 0,
+    out: `bee level: ${cfg.level} · gates: ${cfg.gates || '-'} · ` +
+      `repo ${root}\n`,
+    err: '' };
+}
+
 
 // Central-first role resolution (the one shared path): a central
 // name resolves centrally unless the caller repo's config

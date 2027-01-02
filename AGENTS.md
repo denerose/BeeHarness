@@ -125,9 +125,14 @@ elsewhere.
   law, not this file. When a handoff runs it ends with a memory sync
   (session state current) — NOT a parking-lot sweep (sweeps belong to
   closing work, when something actually ended) — and its final step
-  hands the keeper a **wake prompt** (fenced markdown: who it is, how
-  to pick up; the files carry the content, the prompt is the
-  pointer).
+  prints the role's constant **wake line** (GLOSSARY: wake prompt; the
+  memory file carries the content, the line is the pointer).
+- Handoff files are RETIRED (2027-01-02): no `.pi/handoff-*.md`.
+  The session memory's top block (Current state, maintained in
+  place at each decision point) is the state; wake = the block +
+  the last three entries; the constant **wake line** lives in each
+  role file's Continuity section, printed on demand, and a successor
+  is woken with `paseo run` of it when no peer session is awake.
 - When a thread of work completes mid-session (**thread-close**,
   GLOSSARY): update your session log, offer durable bits for promotion,
   park new deferrals, then recommend the next move. Either party may
@@ -169,7 +174,10 @@ elsewhere.
   mind: what ships never sits in a consuming project's `docs/`.
 - Session memory: `.hivemind/sessions/<role>.md` — one file per
   active role (role name in the filename), updated at each decision
-  point; re-read yours after compaction/fork/new session.
+  point; its top block is **Current state**, maintained in place;
+  wake = the block + the last three entries; the constant wake line
+  lives in each role file's Continuity section. Re-read yours after
+  compaction/fork/new session.
 - Parking lot: `.hivemind/memory/parking-lot.toon` (script-owned
   store — `bee park add|list|show`) — any agent may propose parking;
   ONLY the keeper unparks or resolves (`bee park resolve` runs only
