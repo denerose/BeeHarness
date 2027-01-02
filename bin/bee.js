@@ -892,12 +892,17 @@ function cmdInit(rest) {
   };
 }
 
-// ---- update (P12 task 3 — stage A + strict check) ---------------
+// ---- update (P12 task 3 — stage A + strict check; task 4 ----
+// adds the consumer classification/migration engine) ----------
 // Two stages. Stage A fast-forwards the harness repo itself; on
 // success the UPDATED bin/bee.js is re-executed exactly once (a
 // private one-shot environment guard) as stage B, which applies
-// the harness tooling to the registered consumers (the migration
-// tasks fill stage B's body). The harness resolves from REPO_ROOT,
+// the harness tooling to the registered consumers: read-only
+// classification per consumer, then — write mode only — the safe
+// migrations (legacy central-copy removal and the managed-block
+// refresh), with no consumer commits or pushes. Settings refresh,
+// applied-commit advance, and the final summaries are the
+// orchestration task's. The harness resolves from REPO_ROOT,
 // never process.cwd(): only the checkout holding this very
 // bin/bee.js is updated, and only from its main worktree on
 // branch main with a configured upstream and a clean tree
@@ -1099,8 +1104,14 @@ function updateClassify(head, remoteSha) {
 // relationship. Pending updates alone never fail (equal, ahead,
 // behind, unknown all exit 0); known-unsafe or unresolvable
 // states do (diverged, unreachable remote — plus every guard
-// refusal, which ran before this).
-function updateCheckMode(head, upstream) {
+// refusal, which ran before this). Equal and ahead can classify
+// consumers exactly with the CURRENT code (task 4): one report
+// block per registered consumer, still zero writes — blockers
+// (review-required, blocked-dirty, missing, failed) exit nonzero.
+// Behind and unknown keep the deferred plan only: old code cannot
+// know what migrations an unpulled CLI will introduce (D15), so
+// those rows belong to the post-pull world.
+function updateCheckMode(head, upstream, machineFlag, repoFlag) {
   let out = 'bee update: --check — read-only inspection ' +
     '(git ls-remote, never fetch)\n' +
     `bee update: harness ${REPO_ROOT} · branch main · upstream ` +
@@ -1120,42 +1131,464 @@ function updateCheckMode(head, upstream) {
   }
   if (cls.rel === 'equal') {
     out += `bee update: equal — head ${shortSha(head)} == ` +
-      `${upstream.name} (harness current)\n` +
-      `bee update: consumer inspection: exact — stage B would ` +
-      `inspect consumers at head ${shortSha(head)}\n`;
+      `${upstream.name} (harness current)\n`;
   } else if (cls.rel === 'ahead') {
     out += `bee update: ahead — head ${shortSha(head)} is ` +
-      `${cls.unpushed} unpushed commit(s) beyond ${upstream.name}\n` +
-      `bee update: consumer inspection: exact — stage B would ` +
-      `inspect consumers at head ${shortSha(head)}\n`;
+      `${cls.unpushed} unpushed commit(s) beyond ${upstream.name}\n`;
   } else if (cls.rel === 'behind') {
     out += `bee update: behind — would-pull (fast-forward ` +
       `${shortSha(head)} → ${shortSha(tip.sha)} from ${upstream.name})\n` +
       UPDATE_DEFERRED_LINE;
+    return { code: 0, out, err: '' };
   } else {
     out += `bee update: unknown ancestry — remote tip ` +
       `${shortSha(tip.sha)} is not present locally, so it cannot be ` +
       `compared with head ${shortSha(head)}\n` + UPDATE_DEFERRED_LINE;
+    return { code: 0, out, err: '' };
   }
-  return { code: 0, out, err: '' };
+  // Equal or ahead: the current CLI IS the post-pull CLI, so the
+  // consumer classifications are exact — read-only, never writes.
+  const rows = updateConsumers(head, machineFlag, repoFlag, 'check');
+  out += `bee update: consumer inspection: exact — ${rows.count} ` +
+    `consumer(s) at head ${shortSha(head)}\n` + rows.out;
+  return { code: rows.code, out, err: rows.err };
 }
 
-// Stage B — the internal post-pull entry point. P12 task 3 ships
-// the stub; the migration tasks fill its body (consumer
-// classification, migration, applied-commit orchestration). It
-// runs exactly once — only as the guarded child of a successful
-// stage A — with the updated code, and writes nothing yet.
-function updateStageB() {
+// ---- consumer classification + migration (P12 task 4) ----------
+// The engine both surfaces share: classify first (read-only),
+// then — write mode only — apply the safe changes. Classification
+// happens before any write so --check and write mode cannot
+// diverge: check reports `would-update` for exactly the changes
+// write mode would apply. One final classification per inspected
+// consumer, per report row: `current`, `updated`, `would-update`,
+// `review-required`, `blocked-dirty`, `missing`, `failed` — with
+// repo path, applied and central commits, and affected paths for
+// review/failure.
+
+// Read-only git in a CONSUMER repo: opportunistic locks off so
+// inspection cannot so much as refresh the consumer's index.
+function consumerGit(repoRoot, args) {
+  return spawnSync('git', args, {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+  });
+}
+
+// Consumer dirtiness (task 4 contract): ANY output from
+// `git --no-optional-locks status --porcelain
+// --untracked-files=all` — untracked-only counts as dirty.
+// Returns { dirty, lines } or { err }.
+function consumerDirtyState(repoRoot) {
+  const r = consumerGit(repoRoot, ['--no-optional-locks', 'status',
+    '--porcelain', '--untracked-files=all']);
+  if (r.error) {
+    return { err: `bee update: cannot run git in ${repoRoot}: ` +
+      `${r.error.message}\n` };
+  }
+  if (r.status !== 0) {
+    return { err: `bee update: cannot inspect the worktree of ` +
+      `${repoRoot}: ${firstOutputLine(r)}\n` };
+  }
+  const lines = r.stdout.split('\n').filter((l) => l !== '');
+  return { dirty: lines.length > 0, lines };
+}
+
+// Content matcher for one legacy candidate — D3 as amended by D11
+// (current OR historical central-content equality suffices for
+// removal; no consumer-provenance condition) and D16 (blob-hash
+// comparison; commits where the path is absent are skipped, never
+// a mismatch; NO `--follow` — pre-rename copies review in P12;
+// shallow central history is named as the review cause rather
+// than calling the copy unmatched):
+//   1. `git hash-object --no-filters <consumer-file>` vs the
+//      current central blob (`HEAD:<central-relative-path>`);
+//   2. unequal → walk `git log --full-history --format=%H main
+//      -- <central-relative-path>` and compare each commit's
+//      `git rev-parse <sha>:<path>` blob;
+//   3. equality anywhere = safe removal; no match = review, with
+//      the cause distinguishing shallow history from unmatched.
+function matchCentralContent(repoRoot, consumerFile, centralRel) {
+  const h = consumerGit(repoRoot,
+    ['hash-object', '--no-filters', consumerFile]);
+  if (h.error || h.status !== 0) {
+    return { err: `bee update: cannot hash ${consumerFile}: ` +
+      `${h.error ? h.error.message : firstOutputLine(h)}\n` };
+  }
+  const blob = h.stdout.trim();
+  const cur = harnessGit(['rev-parse', `HEAD:${centralRel}`]);
+  if (cur.status === 0 && cur.stdout.trim() === blob) {
+    return { match: 'current' };
+  }
+  const log = harnessGit(['log', '--full-history', '--format=%H',
+    'main', '--', centralRel]);
+  if (log.status !== 0) {
+    return { err: `bee update: cannot read central history for ` +
+      `${centralRel} in ${REPO_ROOT}: ${firstOutputLine(log)}\n` };
+  }
+  for (const line of log.stdout.split('\n')) {
+    const sha = line.trim();
+    if (sha === '') continue;
+    // A deleting commit shows in --full-history with the path
+    // absent from its tree — rev-parse fails and the commit is
+    // skipped, never treated as a mismatch.
+    const b = harnessGit(['rev-parse', `${sha}:${centralRel}`]);
+    if (b.status !== 0) continue;
+    if (b.stdout.trim() === blob) {
+      return { match: 'historical', at: sha };
+    }
+  }
+  const shallow = harnessGit(['rev-parse', '--is-shallow-repository']);
+  if (shallow.status === 0 && shallow.stdout.trim() === 'true') {
+    return { match: null, cause: 'shallow central history' };
+  }
+  return { match: null, cause: 'no central content match' };
+}
+
+// Managed-block state for update, from task 2's shared renderer.
+// Only an EXISTING AGENTS.md is refreshed — bee init owns creating
+// the file, and update never initializes missing project state.
+// Corrupt fences surface the renderer's existing fix-by-hand
+// error: the consumer classifies `failed` and nothing is written.
+function managedBlockClass(repoRoot) {
+  const agPath = path.join(repoRoot, 'AGENTS.md');
+  if (!fs.existsSync(agPath)) return { state: 'absent' };
+  const r = ensureManagedBlock(repoRoot, true);
+  if (r.code === 1) return { err: r.err };
+  if (r.out === 'managed block: current') return { state: 'current' };
+  if (r.out === 'managed block: would append') {
+    return { state: 'would-append' };
+  }
+  if (r.out === 'managed block: would update') {
+    return { state: 'would-update' };
+  }
+  return { err: `bee update: unexpected managed-block report for ` +
+    `${agPath}: ${r.out}\n` };
+}
+
+// The ordered migration registry. Each entry declares the version
+// that introduced it, an applicability detector that inspects
+// ACTUAL FILES (never the old applied commit — pre-change pins
+// are unreliable), a read-only classifier, and an idempotent
+// applier. Central-only edits (the executable, skills, central
+// role content) stay migration-free: consumers reference them in
+// place. Future migrations for local tooling or store formats
+// append here, in order.
+const MIGRATIONS = [
+  {
+    id: 'legacy-central-copies',
+    version: 'P12',
+    applies(repoRoot) {
+      const legacy = legacyCentralCopyPaths(repoRoot);
+      if (legacy.err) return { err: legacy.err };
+      return { applies: legacy.paths.length > 0 };
+    },
+    // Every non-overridden candidate: current or historical
+    // central content → removal; anything else → review (the file
+    // stays byte-untouched, the keeper chooses remove vs override).
+    classify(repoRoot) {
+      const legacy = legacyCentralCopyPaths(repoRoot);
+      if (legacy.err) return { err: legacy.err };
+      const removals = [];
+      const review = [];
+      for (const file of legacy.paths) {
+        const rel = path.relative(repoRoot, file);
+        const m = matchCentralContent(repoRoot, file, rel);
+        if (m.err) return { err: m.err };
+        if (m.match) {
+          removals.push({ rel, match: m.match, at: m.at });
+        } else {
+          review.push({ rel, cause: m.cause });
+        }
+      }
+      return { removals, review };
+    },
+    apply(repoRoot, cls) {
+      const wrote = [];
+      for (const r of cls.removals) {
+        try {
+          fs.rmSync(path.join(repoRoot, r.rel));
+        } catch (e) {
+          return { wrote, err: `bee update: cannot remove ` +
+            `${path.join(repoRoot, r.rel)}: ${e.message}\n` };
+        }
+        wrote.push(r.rel);
+      }
+      return { wrote };
+    },
+  },
+  {
+    id: 'managed-block-refresh',
+    version: 'P12',
+    applies(repoRoot) {
+      return { applies: fs.existsSync(path.join(repoRoot, 'AGENTS.md')) };
+    },
+    classify(repoRoot) {
+      const c = managedBlockClass(repoRoot);
+      if (c.err) return { err: c.err };
+      return { block: c.state };
+    },
+    apply(repoRoot, cls) {
+      if (cls.block !== 'would-append' && cls.block !== 'would-update') {
+        return { wrote: [] };
+      }
+      // Defense-in-depth: this entry only ever classifies an
+      // EXISTING AGENTS.md; re-check so a mid-run disappearance
+      // can never turn a refresh into a creation.
+      if (!fs.existsSync(path.join(repoRoot, 'AGENTS.md'))) {
+        return { wrote: [] };
+      }
+      const r = ensureManagedBlock(repoRoot, false);
+      if (r.code === 1) return { wrote: [], err: r.err };
+      return { wrote: ['AGENTS.md'], blockOut: r.out };
+    },
+  },
+];
+
+// Inspect ONE consumer, read-only: every applicable migration's
+// classifier, the consumer's dirtiness, and the report-only facts
+// (explicit overrides and project-specific roles — byte-untouched
+// either way, named in the report). Missing .hivemind state is
+// never initialized: an absent config simply has no overrides.
+function inspectConsumer(repoRoot) {
+  if (!fs.existsSync(repoRoot)) {
+    return { repo: repoRoot, missing: true };
+  }
+  const migrations = [];
+  for (const m of MIGRATIONS) {
+    const a = m.applies(repoRoot);
+    if (a.err) return { repo: repoRoot, err: a.err };
+    if (!a.applies) continue;
+    const c = m.classify(repoRoot);
+    if (c.err) return { repo: repoRoot, err: c.err };
+    migrations.push({ id: m.id, version: m.version, ...c });
+  }
+  const dirty = consumerDirtyState(repoRoot);
+  if (dirty.err) return { repo: repoRoot, err: dirty.err };
+  const cfg = readConsumerOverrides(repoRoot);
+  if (cfg.err) return { repo: repoRoot, err: cfg.err };
+  const central = centralRoleNames();
+  const overrides = cfg.roleOverrides.map((name) => `roles/${name}.md`);
+  for (const kind of cfg.templateOverrides) {
+    overrides.push(templateRel(kind));
+  }
+  const projectRoles = consumerRoleNames(repoRoot)
+    .filter((n) => !central.includes(n))
+    .map((n) => `roles/${n}.md`);
+  return { repo: repoRoot, migrations, dirty: dirty.dirty,
+    dirtyCount: dirty.lines.length, overrides, projectRoles };
+}
+
+function consumerMigration(insp, id) {
+  return insp.migrations === undefined
+    ? undefined : insp.migrations.find((m) => m.id === id);
+}
+
+// Pending = safe removals or a managed-block refresh waiting.
+function consumerPending(insp) {
+  const legacy = consumerMigration(insp, 'legacy-central-copies');
+  const block = consumerMigration(insp, 'managed-block-refresh');
+  return (legacy !== undefined && legacy.removals.length > 0) ||
+    (block !== undefined && (block.block === 'would-append' ||
+      block.block === 'would-update'));
+}
+
+// Exactly ONE final classification per inspected consumer.
+// Precedence: missing > failed > review-required > blocked-dirty >
+// pending > current — the review choice blocks the consumer's
+// completion regardless of its transient dirt (dirt still reports
+// as a detail line); 'pending' resolves by mode: would-update in
+// --check, updated after a successful write-mode application.
+function consumerClassification(insp) {
+  if (insp.missing) return 'missing';
+  if (insp.err) return 'failed';
+  const legacy = consumerMigration(insp, 'legacy-central-copies');
+  if (legacy !== undefined && legacy.review.length > 0) {
+    return 'review-required';
+  }
+  if (insp.dirty && consumerPending(insp)) return 'blocked-dirty';
+  return consumerPending(insp) ? 'pending' : 'current';
+}
+
+// Apply a consumer's safe changes in registry order (idempotent).
+// Runs when the consumer is inspectable and not blocked-dirty —
+// including review-required consumers: their SAFE removals and
+// block refresh still apply (the review choice concerns only the
+// unmatched files, which stay byte-untouched); classification and
+// the applied-commit advance stay with the review outcome.
+function migrateConsumer(repoRoot, insp) {
+  const wrote = [];
+  let blockOut = null;
+  for (const m of MIGRATIONS) {
+    const cls = consumerMigration(insp, m.id);
+    if (cls === undefined) continue;
+    const r = m.apply(repoRoot, cls);
+    wrote.push(...r.wrote);
+    if (r.blockOut !== undefined) blockOut = r.blockOut;
+    if (r.err) return { wrote, blockOut, err: r.err };
+  }
+  return { wrote, blockOut };
+}
+
+function firstLineOf(text) {
+  const l = text.split('\n').find((s) => s.trim() !== '');
+  return l === undefined ? '' : l.trim();
+}
+
+// The per-consumer report block: one row line (repo ·
+// classification · applied · central) plus indented detail lines —
+// removals (removed in write mode, would remove otherwise),
+// review paths with cause and choice, the managed-block refresh,
+// explicit overrides, project roles, the failure error, and
+// dirtiness. `applied` is the write-mode migrateConsumer result
+// (null in check mode or when nothing ran).
+function consumerReport(entry, insp, cls, mode, applied, head) {
+  const headShort = head !== null && head !== undefined
+    ? shortSha(head) : 'unknown';
+  const appliedShort = entry.commit === '-'
+    ? '-' : shortSha(entry.commit);
+  const lines = [`${entry.repo} — ${cls} · applied ${appliedShort} · ` +
+    `central ${headShort}`];
+  const detail = (text) => lines.push('  ' + text);
+  if (insp.missing) {
+    detail('registered path absent — entry retained, never ' +
+      'auto-unregistered');
+    return lines;
+  }
+  // The inspection itself failed (unreadable config, corrupt
+  // fences, git error): the failure is the fact — its error names
+  // the affected path; nothing else was inspected.
+  if (insp.err) {
+    detail('error: ' + firstLineOf(insp.err));
+    return lines;
+  }
+  const legacy = consumerMigration(insp, 'legacy-central-copies');
+  const block = consumerMigration(insp, 'managed-block-refresh');
+  const wroteSet = new Set(applied === null ? [] : applied.wrote);
+  if (legacy !== undefined) {
+    for (const r of legacy.removals) {
+      const why = r.match === 'current'
+        ? 'central content match: current'
+        : `central content match: historical ${shortSha(r.at)}`;
+      const done = mode === 'write' && wroteSet.has(r.rel);
+      detail(`${done ? 'removed' : 'would remove'} ${r.rel} (${why})`);
+    }
+    for (const r of legacy.review) {
+      detail(`review ${r.rel} — ${r.cause} · remove it or record an ` +
+        'explicit override');
+    }
+  }
+  if (block !== undefined && (block.block === 'would-append' ||
+      block.block === 'would-update')) {
+    if (mode === 'write' && wroteSet.has('AGENTS.md') &&
+        applied.blockOut !== null) {
+      detail(applied.blockOut);
+    } else {
+      detail(`managed block: would ` +
+        `${block.block.slice('would-'.length)}`);
+    }
+  }
+  for (const rel of insp.overrides) {
+    detail(`override ${rel} — explicit config, untouched`);
+  }
+  for (const rel of insp.projectRoles) {
+    detail(`project role ${rel} — project-specific, untouched`);
+  }
+  if (insp.dirty) {
+    detail(`worktree dirty (${insp.dirtyCount} path(s), ` +
+      'untracked included)');
+  }
+  // A write-mode application failure: partial writes are listed
+  // above as 'removed'; the error itself goes here and to stderr.
+  if (applied !== null && applied.err) {
+    detail('error: ' + firstLineOf(applied.err));
+  }
+  return lines;
+}
+
+// Drive classification (and, in write mode, application) across
+// the machine registry's consumer entries: one report block per
+// consumer, blockers exiting nonzero in BOTH modes (check reports
+// them read-only). `--repo` restricts the run to one registered
+// path and requires an exact registry entry (full selection
+// orchestration — the harness entry's own classification, the
+// applied-commit advance, settings refresh, summaries — is the
+// next task's). This stage never writes the registry or the
+// settings, and never commits or pushes a consumer.
+function updateConsumers(head, machineFlag, repoFlag, mode) {
+  const dir = machineDirOf(machineFlag);
+  let entries;
+  try {
+    entries = readMachineRegistry(dir);
+  } catch (e) {
+    return { code: 1, count: 0, out: '',
+      err: `bee update: cannot read ${machineRegistryPath(dir)}: ` +
+        `${e.message}\n` };
+  }
+  let selected = entries;
+  if (repoFlag !== undefined) {
+    const p = path.resolve(repoFlag);
+    selected = entries.filter((e) => e.repo === p);
+    if (selected.length === 0) {
+      return { code: 1, count: 0, out: '',
+        err: `bee update: --repo ${repoFlag}: no machine-registry ` +
+          `entry for ${p} in ${machineRegistryPath(dir)}\n` };
+    }
+  }
+  // The harness repo is a registry entry but NOT a consumer: it
+  // gets no migration, managed block, or row here — its own
+  // classification and applied-commit advance are the
+  // orchestration task's.
+  const consumers = selected.filter((e) => e.repo !== REPO_ROOT);
+  let out = '';
+  let err = '';
+  let blockers = 0;
+  for (const entry of consumers) {
+    const insp = inspectConsumer(entry.repo);
+    let cls = consumerClassification(insp);
+    let applied = null;
+    // Write mode applies the safe changes unless the consumer is
+    // uninspectable or blocked-dirty (dirty + pending → NO
+    // consumer writes). Check mode never writes.
+    if (mode === 'write' && !insp.missing && !insp.err &&
+        !(insp.dirty && consumerPending(insp))) {
+      applied = migrateConsumer(entry.repo, insp);
+      if (applied.err) {
+        cls = 'failed';
+      } else if (cls === 'pending') {
+        cls = 'updated';
+      }
+    } else if (mode === 'check' && cls === 'pending') {
+      cls = 'would-update';
+    }
+    if (['review-required', 'blocked-dirty', 'missing', 'failed']
+        .includes(cls)) {
+      blockers += 1;
+    }
+    if (insp.err) err += insp.err;
+    if (applied !== null && applied.err) err += applied.err;
+    out += consumerReport(entry, insp, cls, mode, applied, head)
+      .map((l) => `bee update: ${l}\n`).join('');
+  }
+  return { code: blockers > 0 ? 1 : 0, count: consumers.length, out, err };
+}
+
+// Stage B — the internal post-pull entry point (write mode):
+// classify every selected consumer with the UPDATED code, apply
+// the safe migrations, report one block per consumer. It runs
+// exactly once — only as the guarded child of a successful stage
+// A. Registry and settings writes are the orchestration task's;
+// nothing here commits or pushes a consumer.
+function updateStageB(machineFlag, repoFlag) {
   const headR = harnessGit(['rev-parse', 'HEAD']);
-  const head = headR.status === 0 ? shortSha(headR.stdout.trim())
-    : 'unknown';
+  const head = headR.status === 0 ? headR.stdout.trim() : null;
+  const headShort = head !== null ? shortSha(head) : 'unknown';
+  const rows = updateConsumers(head, machineFlag, repoFlag, 'write');
   return {
-    code: 0,
-    out: `bee update: stage B — applying harness tooling at ${head} ` +
-      `(marker ${UPDATE_STAGE_B_MARKER})\n` +
-      'bee update: stage B is a stub — consumer migration lands with ' +
-      'the migration tasks\n',
-    err: '',
+    code: rows.code,
+    out: `bee update: stage B — applying harness tooling at ` +
+      `${headShort} (marker ${UPDATE_STAGE_B_MARKER})\n` + rows.out,
+    err: rows.err,
   };
 }
 
@@ -1232,7 +1665,7 @@ function cmdUpdate(rest) {
         err: 'bee update: refusing — internal stage-B guard set ' +
           `on a --check invocation; unset ${BEE_UPDATE_STAGE_B_ENV}\n` };
     }
-    return updateStageB();
+    return updateStageB(f.values.machine, f.values.repo);
   }
   // Guards first, both modes: every refusal lands before any
   // settings, registry, consumer, or ref write.
@@ -1241,7 +1674,8 @@ function cmdUpdate(rest) {
     return { code: 1, out: '', err: guards.err };
   }
   if (f.values.check) {
-    return updateCheckMode(guards.head, guards.upstream);
+    return updateCheckMode(guards.head, guards.upstream,
+      f.values.machine, f.values.repo);
   }
   return updateStageA(rest, guards.upstream);
 }

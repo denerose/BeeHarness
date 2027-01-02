@@ -251,8 +251,13 @@ test('check: equal — exact consumer inspection, zero writes anywhere', () => {
       /--check — read-only inspection \(git ls-remote, never fetch\)/);
     assert.match(r.stdout,
       /equal — head [0-9a-f]{7} == origin\/main \(harness current\)/);
+    // task 4: the placeholder became real classification rows —
+    // the count header plus one row per registered consumer
     assert.match(r.stdout,
-      /consumer inspection: exact — stage B would inspect consumers at head [0-9a-f]{7}/);
+      /consumer inspection: exact — 1 consumer\(s\) at head [0-9a-f]{7}/);
+    assert.match(r.stdout, new RegExp(
+      `bee update: ${env.consumer} — current · applied [0-9a-f]{7} · ` +
+      'central [0-9a-f]{7}'));
     // zero writes: the complete temp harness (worktree + .git
     // including the index), consumer, settings, and machine trees
     assert.deepEqual(hashState(fx, env), before);
