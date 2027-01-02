@@ -60,11 +60,13 @@ work there rides that branch.
    state without writing anything.
 
 Init is copy-free: no role files and no generic `TEMPLATE.md`
-copies land in your repo. A repo that already carries copies of
-central roles or templates (adopted before they resolved
-centrally) registers as unapplied — `commit -` in the registry —
-so `bee update` can migrate it; init never deletes or advances
-anything.
+copies land in your repo. A repo not yet in the registry that
+already carries copies of central roles or templates (adopted
+before they resolved centrally) registers as unapplied —
+`commit -` in the registry; an already-registered one keeps its
+old applied commit and init reports `bee update required` —
+either way `bee update` reaches it. Init never deletes or
+advances a consumer's applied commit.
 
 First run inside a worktree is refused with the instruction to
 return to the main worktree — branch there, then re-run.
