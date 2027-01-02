@@ -246,7 +246,27 @@ addressee: po
 origin: keeper
 ref: .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md
 text: P12 PAUSED BY KEEPER — model/token budget exhausted. No agents, reviews, implementation, or further model spend until the keeper says tokens are available. Real consideration then: retrospective on premium-model fallback, full 412-model catalog dump, high-thinking defaults, and avoidable plan-review rounds; define a budget-aware dispatch policy before resuming. Stopped state: plan r3 PASS, phase/12 open, task/12-local-fluid worktree /home/saphron/BeeHarness-task-local-fluid left untouched, task 6 agent interrupted/archived before verify/review/merge. Resume requires explicit keeper direction.
-state: open
+state: taken
 opened: 2027-01-01T21:54:19+11:00
+taken: 2027-01-02T12:37:55+11:00
+done: -
+
+id: IN-025
+addressee: keeper
+origin: power-planner
+ref: .hivemind/suggestions/2027-01-02-pp-budget-aware-dispatch-policy.md
+text: new hindsight suggestion: 2027-01-02-pp-budget-aware-dispatch-policy.md — cheapest-capable default, no silent premium escalation, capped failed attempts, filtered model discovery; read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-pp-budget-aware-dispatch-policy.md
+state: open
+opened: 2027-01-02T12:38:42+11:00
+taken: -
+done: -
+
+id: IN-026
+addressee: keeper
+origin: power-planner
+ref: .hivemind/suggestions/2027-01-02-pp-plan-review-cost-controls.md
+text: new hindsight suggestion: 2027-01-02-pp-plan-review-cost-controls.md — executable author preflight, two failed external rounds then keeper, scoped re-review; read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-pp-plan-review-cost-controls.md
+state: open
+opened: 2027-01-02T12:38:42+11:00
 taken: -
 done: -

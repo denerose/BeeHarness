@@ -178,3 +178,11 @@ origin: power-planner
 opened: 2026-11-07T11:15:50+11:00
 resolved: 2026-11-07T13:04:32+11:00
 how: ruled in by the keeper 2026-11-07: observation-type suggestion files allowed (problem, no solution = legitimate; design inputs at graduation); template line lands at P8 — item 29
+
+id: PL-PP-016
+item: Investigate IN-024 addressee mismatch
+context: PO described IN-024 as passed to PP, but the store records addressee po and origin keeper. Determine whether this was sender misuse, unclear role guidance, or ambiguous CLI behavior/output; preserve the original item provenance.
+unpark-when: when the keeper requests an inbox-routing review or the next inbox design change opens
+origin: power-planner
+opened: 2027-01-02T12:37:55+11:00
+resolved: -
