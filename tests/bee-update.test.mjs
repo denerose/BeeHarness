@@ -478,3 +478,29 @@ test('write mode: failed (non-ff) pull stops before stage B — settings, regist
     fs.rmSync(fx.dir, { recursive: true, force: true });
   }
 });
+
+test('guarded invocation: stray stage-B guard never bypasses --check (review r1 fix)', () => {
+  // A legitimately spawned guarded child never carries --check
+  // (check mode returns before stage A ever spawns one). A guard
+  // env var on a --check invocation is therefore stray or forged:
+  // refuse, write nothing — --check stays strictly read-only on
+  // every path (D2).
+  const fx = harnessFixture();
+  try {
+    const env = consumerEnv(fx);
+    const before = hashState(fx, env);
+    const r = spawnSync(process.execPath,
+      [path.join(fx.harness, 'bin', 'bee.js'), 'update',
+        ...argsFor(env, ['--check'])],
+      { cwd: fx.harness, encoding: 'utf8',
+        env: { ...process.env, BEE_UPDATE_STAGE_B: '1' } });
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /refusing — internal stage-B guard set on a --check invocation/);
+    assert.match(r.stderr, /unset BEE_UPDATE_STAGE_B/);
+    // the write stage never ran and nothing changed anywhere
+    assert.ok(!r.stdout.includes('stage B'));
+    assert.deepEqual(hashState(fx, env), before);
+  } finally {
+    fs.rmSync(fx.dir, { recursive: true, force: true });
+  }
+});
