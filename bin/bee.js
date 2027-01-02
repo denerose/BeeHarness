@@ -270,6 +270,29 @@ function writeMachineRegistry(dir, entries) {
     MACHINE_REGISTRY_HEADER + body + (body ? '\n' : ''));
 }
 
+// Fresh-read, single-entry registry mutation (P12 task 5): the
+// update run's per-repo applied-commit advance. It re-reads
+// registry.toon immediately before merging ONE repo result and
+// writing — never an all-run snapshot carried into later writes —
+// so concurrent unrelated registrations (another init, another
+// update) survive. Entry order is preserved by the in-place
+// merge; a genuinely absent entry appends rather than silently
+// unregistering anything. Idempotent on the applied commit: an
+// entry already at `commit` writes nothing (byte-stable re-runs).
+// Read/write failures propagate to the caller as exceptions.
+export function updateMachineRegistryEntry(dir, repo, commit, date) {
+  const entries = readMachineRegistry(dir);
+  const i = entries.findIndex((e) => e.repo === repo);
+  if (i !== -1 && entries[i].commit === commit) {
+    return { changed: false, entries };
+  }
+  const next = i === -1
+    ? [...entries, { repo, commit, date }]
+    : entries.map((e, j) => (j === i ? { repo, commit, date } : e));
+  writeMachineRegistry(dir, next);
+  return { changed: true, entries: next };
+}
+
 function shortSha(sha) {
   return sha.slice(0, 7);
 }
@@ -957,13 +980,25 @@ usage: bee update [--check] [--repo <path>]
                    never fetch. Reports equal · ahead (unpushed
                    count) · behind (would-pull, plan deferred) ·
                    diverged (refused, ff-only preview) · unknown
-                   ancestry (deferred).
-  --repo <path>     one registered consumer repo (default: every
-                   machine-registry entry)
+                   ancestry (deferred). Consumer rows and exit
+                   status come from the inspection: current and
+                   would-update succeed; review-required,
+                   blocked-dirty, missing, and failed exit nonzero.
+  --repo <path>     one registered repo (default: every
+                   machine-registry entry). The path resolves to
+                   its main worktree; linked-worktree selections
+                   are refused and an unregistered path is a
+                   structured error — never an empty success.
   --settings <path> pi settings file
                     (default ~/.pi/agent/settings.json)
   --machine <dir>   machine store dir (default ~/.bee)
-`;
+
+  Exit status: write mode succeeds only when every selected
+  entry is current or updated; check mode succeeds for current
+  and would-update. The summary counts every selected repo and
+  one next-step line names the blockers or the --check
+  re-verify. Nothing ever claims running agents reloaded the
+  new tooling — they load it at their own next start.`;
 
 function updateUsageErr(e) {
   const msg = e && e.message ? e.message
@@ -1102,16 +1137,19 @@ function updateClassify(head, remoteSha) {
 
 // `--check`: read-only classification of the upstream
 // relationship. Pending updates alone never fail (equal, ahead,
-// behind, unknown all exit 0); known-unsafe or unresolvable
-// states do (diverged, unreachable remote — plus every guard
-// refusal, which ran before this). Equal and ahead can classify
-// consumers exactly with the CURRENT code (task 4): one report
-// block per registered consumer, still zero writes — blockers
-// (review-required, blocked-dirty, missing, failed) exit nonzero.
-// Behind and unknown keep the deferred plan only: old code cannot
-// know what migrations an unpulled CLI will introduce (D15), so
-// those rows belong to the post-pull world.
-function updateCheckMode(head, upstream, machineFlag, repoFlag) {
+// behind, unknown all defer their exit to the consumer rows —
+// or exit 0 for unknown, where nothing is knowable); known-unsafe
+// or unresolvable states do (diverged, unreachable remote — plus
+// every guard refusal, which ran before this). Equal and ahead
+// can classify consumers exactly with the CURRENT code (task 4);
+// behind (task 5) prints the would-pull + deferred wording and
+// then ALSO defers its exit to the consumer rows — pre-pull
+// classifications under the current code, blockers included:
+// a review-required or missing consumer fails regardless of the
+// pull. Unknown keeps the deferred plan only: no local sha, no
+// ancestry, nothing safe to conclude (D15).
+function updateCheckMode(head, upstream, machineFlag, repoFlag,
+  settingsFlag) {
   let out = 'bee update: --check — read-only inspection ' +
     '(git ls-remote, never fetch)\n' +
     `bee update: harness ${REPO_ROOT} · branch main · upstream ` +
@@ -1139,7 +1177,6 @@ function updateCheckMode(head, upstream, machineFlag, repoFlag) {
     out += `bee update: behind — would-pull (fast-forward ` +
       `${shortSha(head)} → ${shortSha(tip.sha)} from ${upstream.name})\n` +
       UPDATE_DEFERRED_LINE;
-    return { code: 0, out, err: '' };
   } else {
     out += `bee update: unknown ancestry — remote tip ` +
       `${shortSha(tip.sha)} is not present locally, so it cannot be ` +
@@ -1148,8 +1185,13 @@ function updateCheckMode(head, upstream, machineFlag, repoFlag) {
   }
   // Equal or ahead: the current CLI IS the post-pull CLI, so the
   // consumer classifications are exact — read-only, never writes.
-  const rows = updateConsumers(head, machineFlag, repoFlag, 'check');
-  out += `bee update: consumer inspection: exact — ${rows.count} ` +
+  // Behind: the rows are the current code's pre-pull read — the
+  // exit defers to them either way (task 5's exit table).
+  const rows = updateConsumers(head, machineFlag, repoFlag,
+    settingsFlag, 'check');
+  const how = cls.rel === 'behind' ? 'pre-pull (current code)'
+    : 'exact';
+  out += `bee update: consumer inspection: ${how} — ${rows.count} ` +
     `consumer(s) at head ${shortSha(head)}\n` + rows.out;
   return { code: rows.code, out, err: rows.err };
 }
@@ -1526,16 +1568,73 @@ function updateIsHarnessEntry(repo, harnessCommon) {
   return c.commonDir !== undefined && c.commonDir === harnessCommon;
 }
 
-// Drive classification (and, in write mode, application) across
-// the machine registry's consumer entries: one report block per
-// consumer, blockers exiting nonzero in BOTH modes (check reports
-// them read-only). `--repo` restricts the run to one registered
-// path and requires an exact registry entry (full selection
-// orchestration — the harness entry's own classification, the
-// applied-commit advance, settings refresh, summaries — is the
-// next task's). This stage never writes the registry or the
-// settings, and never commits or pushes a consumer.
-function updateConsumers(head, machineFlag, repoFlag, mode) {
+// `--repo` selection (P12 task 5): resolve the named path to its
+// MAIN worktree root, reject a linked-worktree selection with the
+// main path named, and require an exact registry entry. Read-only
+// — a rejection never touches any repo, setting, or entry. A path
+// that is not a git repo falls back to itself (the exact-entry
+// requirement still applies); a path inside a repo resolves to
+// that repo's root, matching how registration keys entries.
+function updateResolveRepoSelection(repoFlag) {
+  const dir = path.resolve(repoFlag);
+  const run = (args) => spawnSync('git', args,
+    { cwd: dir, encoding: 'utf8' });
+  const gd = run(['rev-parse', '--path-format=absolute', '--git-dir']);
+  const cd = run(['rev-parse', '--path-format=absolute',
+    '--git-common-dir']);
+  if (gd.error || cd.error) {
+    const e = gd.error || cd.error;
+    return { err: `bee update: --repo ${repoFlag}: cannot run git in ` +
+      `${dir}: ${e.message}\n` };
+  }
+  if (gd.status !== 0 || cd.status !== 0) {
+    return { root: dir };
+  }
+  const commonDir = cd.stdout.trim();
+  const root = path.dirname(commonDir);
+  // git-dir ≠ common-dir: a linked worktree checkout. The
+  // outside-the-main-root path test catches worktrees the
+  // git-dir compare misses (paths inside the main root that are
+  // still separate checkouts).
+  if (gd.stdout.trim() !== commonDir ||
+      (dir !== root && !dir.startsWith(root + path.sep))) {
+    return {
+      refuse: `bee update: --repo ${repoFlag}: linked worktree — select ` +
+        `the main checkout (${root}) instead\n`,
+    };
+  }
+  return { root };
+}
+
+// Re-prefix the shared settings helper's report lines (their
+// wording is init-pinned) onto the update surface, one line each.
+function updateSettingsLines(text) {
+  return text.split('\n')
+    .filter((l) => l !== '')
+    .map((l) => `bee update: ${l.replace(/^bee init: /, '')}\n`)
+    .join('');
+}
+
+// Drive the full stage-B orchestration (P12 task 5): settings
+// refresh FIRST (task 2's shared helper — write mode registers,
+// check mode reports read-only, a fatal broken store stops
+// everything), then the harness registry entry's own
+// classification — current when its applied commit is already
+// HEAD, updated after write mode advances it; NEVER consumer
+// migration or a managed block (the task-4 skip stands, only the
+// reported state is new) — then the consumer loop (task 4's
+// engine) with the per-repo applied-commit advance on success
+// only, then a counts-first summary and one next-step line.
+// Exit table: write succeeds only when every selected entry is
+// current or updated; check succeeds for current and
+// would-update; review-required, blocked-dirty, missing, and
+// failed are blockers nonzero in BOTH modes. Registry mutations
+// go through the fresh-read helper — never an all-run snapshot —
+// and a missing path is never unregistered. Nothing here commits
+// or pushes a consumer, and no line ever claims a running agent
+// reloaded anything.
+function updateConsumers(head, machineFlag, repoFlag, settingsFlag,
+  mode) {
   const dir = machineDirOf(machineFlag);
   let entries;
   try {
@@ -1545,26 +1644,79 @@ function updateConsumers(head, machineFlag, repoFlag, mode) {
       err: `bee update: cannot read ${machineRegistryPath(dir)}: ` +
         `${e.message}\n` };
   }
+  // Selection first (read-only): a rejected --repo never reaches
+  // the settings refresh or any consumer — nothing is touched.
   let selected = entries;
   if (repoFlag !== undefined) {
-    const p = path.resolve(repoFlag);
-    selected = entries.filter((e) => e.repo === p);
+    const sel = updateResolveRepoSelection(repoFlag);
+    if (sel.err) return { code: 1, count: 0, out: '', err: sel.err };
+    if (sel.refuse) return { code: 1, count: 0, out: '', err: sel.refuse };
+    selected = entries.filter((e) => e.repo === sel.root);
     if (selected.length === 0) {
       return { code: 1, count: 0, out: '',
         err: `bee update: --repo ${repoFlag}: no machine-registry ` +
-          `entry for ${p} in ${machineRegistryPath(dir)}\n` };
+          `entry for ${sel.root} in ${machineRegistryPath(dir)}\n` };
     }
   }
-  // The harness repo is a registry entry but NOT a consumer: it
-  // gets no migration, managed block, or row here — its own
-  // classification and applied-commit advance are the
-  // orchestration task's.
+  // Settings refresh BEFORE consumer iteration. Fatal (broken
+  // store) stops everything — no writes past it. Check mode
+  // reports read-only: its non-fatal NOT-registered note lands on
+  // stderr without driving the consumer-driven exit status.
+  const settingsPath = settingsFlag
+    ? path.resolve(settingsFlag)
+    : path.join(os.homedir(), '.pi', 'agent', 'settings.json');
+  const reg = refreshSkillsRegistration(settingsPath, mode === 'check');
+  if (reg.fatal) {
+    return { code: 1, count: 0, out: '', err: updateSettingsLines(reg.err) };
+  }
+  let out = updateSettingsLines(reg.out);
+  let err = updateSettingsLines(reg.err);
+  if (selected.length === 0) {
+    out += 'bee update: 0 registered repos · nothing to update\n';
+    return { code: 0, count: 0, out, err };
+  }
+  // The harness repo is a registry entry but NOT a consumer: no
+  // migration, no managed block — only its own classification
+  // and (write mode) its applied-commit advance.
   const harnessCommon = updateHarnessCommonDir();
   const consumers = selected.filter(
     (e) => !updateIsHarnessEntry(e.repo, harnessCommon));
-  let out = '';
-  let err = '';
-  let blockers = 0;
+  const harnessEntries = selected.filter(
+    (e) => updateIsHarnessEntry(e.repo, harnessCommon));
+  const counts = new Map();
+  const tally = (cls) => counts.set(cls, (counts.get(cls) ?? 0) + 1);
+  const advanceEntry = (entry) => {
+    try {
+      updateMachineRegistryEntry(dir, entry.repo, head,
+        new Date().toISOString());
+      return null;
+    } catch (e) {
+      return `bee update: cannot update the registry entry for ` +
+        `${entry.repo} in ${machineRegistryPath(dir)}: ${e.message}\n`;
+    }
+  };
+  for (const entry of harnessEntries) {
+    const appliedShort = entry.commit === '-'
+      ? '-' : shortSha(entry.commit);
+    let cls;
+    if (entry.commit === head) {
+      cls = 'current';
+    } else if (mode === 'write') {
+      cls = 'updated';
+      const advErr = advanceEntry(entry);
+      if (advErr !== null) {
+        cls = 'failed';
+        err += advErr;
+      }
+    } else {
+      cls = 'would-update';
+    }
+    tally(cls);
+    out += `bee update: ${entry.repo} — ${cls} · applied ` +
+      `${appliedShort} · central ${shortSha(head)}\n` +
+      'bee update:   harness checkout — no consumer migration or ' +
+      'managed block\n';
+  }
   for (const entry of consumers) {
     const insp = inspectConsumer(entry.repo);
     let cls = consumerClassification(insp);
@@ -1583,33 +1735,77 @@ function updateConsumers(head, machineFlag, repoFlag, mode) {
     } else if (mode === 'check' && cls === 'pending') {
       cls = 'would-update';
     }
-    if (['review-required', 'blocked-dirty', 'missing', 'failed']
-        .includes(cls)) {
-      blockers += 1;
+    // The applied-commit advance: ONLY after the consumer's run
+    // completes cleanly (current, or updated after its changes) —
+    // review-required, blocked-dirty, missing, and failed leave
+    // the applied commit exactly where it was. An unexpected
+    // write failure already stopped this consumer (cls failed,
+    // partial writes named in its row) and the loop continues.
+    if (mode === 'write' && (cls === 'current' || cls === 'updated') &&
+        entry.commit !== head) {
+      const advErr = advanceEntry(entry);
+      if (advErr !== null) {
+        cls = 'failed';
+        err += advErr;
+      }
     }
+    tally(cls);
     if (insp.err) err += insp.err;
     if (applied !== null && applied.err) err += applied.err;
     out += consumerReport(entry, insp, cls, mode, applied, head)
       .map((l) => `bee update: ${l}\n`).join('');
   }
-  return { code: blockers > 0 ? 1 : 0, count: consumers.length, out, err };
+  // Counts-first summary, then exactly one next-step line.
+  const ORDER = ['current', 'updated', 'would-update',
+    'review-required', 'blocked-dirty', 'missing', 'failed'];
+  const BLOCKERS = ['review-required', 'blocked-dirty', 'missing',
+    'failed'];
+  const parts = ORDER
+    .filter((c) => (counts.get(c) ?? 0) > 0)
+    .map((c) => `${counts.get(c)} ${c}`);
+  out += `bee update: ${selected.length} selected repo(s) — ` +
+    `${parts.join(' · ')}\n`;
+  const blockerList = BLOCKERS
+    .filter((c) => (counts.get(c) ?? 0) > 0);
+  if (blockerList.length > 0) {
+    const bparts = blockerList.map((c) => `${counts.get(c)} ${c}`);
+    out += `bee update: next — ${bparts.join(' · ')} — resolve the ` +
+      'named paths, then re-run\n';
+  } else if (mode === 'check' && (counts.get('would-update') ?? 0) > 0) {
+    out += `bee update: next — run bee update without --check to ` +
+      `apply ${counts.get('would-update')} pending update(s)\n`;
+  } else {
+    out += `bee update: next — re-verify any time with ` +
+      'bee update --check\n';
+  }
+  return {
+    code: blockerList.length > 0 ? 1 : 0,
+    count: consumers.length,
+    out, err,
+  };
 }
 
 // Stage B — the internal post-pull entry point (write mode):
-// classify every selected consumer with the UPDATED code, apply
-// the safe migrations, report one block per consumer. It runs
-// exactly once — only as the guarded child of a successful stage
-// A. Registry and settings writes are the orchestration task's;
-// nothing here commits or pushes a consumer.
-function updateStageB(machineFlag, repoFlag) {
+// refresh the settings, classify every selected entry with the
+// UPDATED code (the harness entry's own state included), apply
+// the safe consumer migrations, advance applied commits on
+// success, and summarize. It runs exactly once — only as the
+// guarded child of a successful stage A. Nothing here commits or
+// pushes a consumer.
+function updateStageB(machineFlag, repoFlag, settingsFlag) {
   const headR = harnessGit(['rev-parse', 'HEAD']);
-  const head = headR.status === 0 ? headR.stdout.trim() : null;
-  const headShort = head !== null ? shortSha(head) : 'unknown';
-  const rows = updateConsumers(head, machineFlag, repoFlag, 'write');
+  if (headR.status !== 0) {
+    return { code: 1, out: '',
+      err: `bee update: cannot read HEAD in ${REPO_ROOT}: ` +
+        `${firstOutputLine(headR)}\n` };
+  }
+  const head = headR.stdout.trim();
+  const rows = updateConsumers(head, machineFlag, repoFlag,
+    settingsFlag, 'write');
   return {
     code: rows.code,
     out: `bee update: stage B — applying harness tooling at ` +
-      `${headShort} (marker ${UPDATE_STAGE_B_MARKER})\n` + rows.out,
+      `${shortSha(head)} (marker ${UPDATE_STAGE_B_MARKER})\n` + rows.out,
     err: rows.err,
   };
 }
@@ -1687,7 +1883,8 @@ function cmdUpdate(rest) {
         err: 'bee update: refusing — internal stage-B guard set ' +
           `on a --check invocation; unset ${BEE_UPDATE_STAGE_B_ENV}\n` };
     }
-    return updateStageB(f.values.machine, f.values.repo);
+    return updateStageB(f.values.machine, f.values.repo,
+      f.values.settings);
   }
   // Guards first, both modes: every refusal lands before any
   // settings, registry, consumer, or ref write.
@@ -1697,7 +1894,7 @@ function cmdUpdate(rest) {
   }
   if (f.values.check) {
     return updateCheckMode(guards.head, guards.upstream,
-      f.values.machine, f.values.repo);
+      f.values.machine, f.values.repo, f.values.settings);
   }
   return updateStageA(rest, guards.upstream);
 }
