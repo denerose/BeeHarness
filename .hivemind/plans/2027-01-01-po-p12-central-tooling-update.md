@@ -77,6 +77,10 @@ task-3: implemented 2027-01-02T14:17:02+11:00 by project-orchestrator
 task-3: verified 2027-01-02T14:17:05+11:00 by project-orchestrator
 task-3: reviewed 2027-01-02T14:26:08+11:00 by project-orchestrator
 task-3: done 2027-01-02T14:26:08+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task3-verify-r2.md
+task-4: implemented 2027-01-02T14:46:12+11:00 by project-orchestrator
+task-4: verified 2027-01-02T14:46:24+11:00 by project-orchestrator
+task-4: reviewed 2027-01-02T15:21:23+11:00 by project-orchestrator
+task-4: done 2027-01-02T15:21:23+11:00 by project-orchestrator record: .hivemind/logbook/2027-01-01-po-p12-central-tooling-update-task4-verify-r2.md
 -->
 
 ## Plan decisions and execution seams
@@ -155,14 +159,20 @@ task-3: done 2027-01-02T14:26:08+11:00 by project-orchestrator record: .hivemind
 **Depends on:** tasks 1, 2, and 3
 **Provides:** pure consumer inspection/classification, ordered migration registry, current/historical content matcher, managed-block refresh integration
 
-- [ ] Implement an ordered migration registry. Each entry has a introducing version/commit label, an applicability detector, a read-only classifier, and an idempotent applier. Detection inspects actual files rather than trusting the old applied commit. Register the legacy-central-copy migration and managed-block refresh as the first entries; keep central-only edits migration-free.
-- [ ] For each task-1 candidate not explicitly overridden, compare its `git hash-object --no-filters <consumer-file>` blob with the current central blob. If unequal, walk `git log --full-history --format=%H main -- <central-relative-path>` and compare `git rev-parse <sha>:<path>` blobs. Skip deleting commits where the path is absent. Current or historical blob equality classifies safe removal; no match classifies `review-required`. Do not use `--follow`: pre-rename copies intentionally review in P12. If `git rev-parse --is-shallow-repository` reports true, name shallow central history as the review cause rather than calling the file unmatched.
-- [ ] Apply safe removals without committing or pushing. Explicit overrides and project-specific files remain byte-untouched and are named in reports. Unmatched files remain byte-untouched. Do not initialize missing `.hivemind` state.
-- [ ] Refresh the managed block through task 2's shared renderer. Corrupt fences produce the existing fix-by-hand error and no AGENTS write. Dirtiness means any output from `git --no-optional-locks status --porcelain --untracked-files=all`, including untracked-only files. A dirty consumer with no pending changes may report `current`; a dirty consumer with pending removals or managed-block changes becomes `blocked-dirty` with no consumer writes. Pin untracked-only-dirty plus pending removals in an integration test.
-- [ ] Produce exactly one final classification per inspected consumer: `current`, `updated`, `would-update`, `review-required`, `blocked-dirty`, `missing`, or `failed`. Include repo path, applied and central commits where available, and affected paths for review/failure. Keep classification separate from application so check mode reports `would-update` without writes.
-- [ ] Add spawned integration tests for current central copies, historical central copies without consumer-history proof (D3), unmatched copies, explicit overrides, project-specific roles, shallow/missing history, dirty-no-pending, dirty-pending, corrupt fences, idempotent second runs, no commits/pushes, and write containment. Assert unmatched and override bytes explicitly.
-- [ ] Run `node --test tests/bee-update.test.mjs tests/bee-update-integration.test.mjs` — all pass.
-- [ ] Commit: `add safe consumer tooling migration`
+- [x] Implement an ordered migration registry. Each entry has a introducing version/commit label, an applicability detector, a read-only classifier, and an idempotent applier. Detection inspects actual files rather than trusting the old applied commit. Register the legacy-central-copy migration and managed-block refresh as the first entries; keep central-only edits migration-free.
+- [x] For each task-1 candidate not explicitly overridden, compare its `git hash-object --no-filters <consumer-file>` blob with the current central blob. If unequal, walk `git log --full-history --format=%H main -- <central-relative-path>` and compare `git rev-parse <sha>:<path>` blobs. Skip deleting commits where the path is absent. Current or historical blob equality classifies safe removal; no match classifies `review-required`. Do not use `--follow`: pre-rename copies intentionally review in P12. If `git rev-parse --is-shallow-repository` reports true, name shallow central history as the review cause rather than calling the file unmatched.
+- [x] Apply safe removals without committing or pushing. Explicit overrides and project-specific files remain byte-untouched and are named in reports. Unmatched files remain byte-untouched. Do not initialize missing `.hivemind` state.
+- [x] Refresh the managed block through task 2's shared renderer. Corrupt fences produce the existing fix-by-hand error and no AGENTS write. Dirtiness means any output from `git --no-optional-locks status --porcelain --untracked-files=all`, including untracked-only files. A dirty consumer with no pending changes may report `current`; a dirty consumer with pending removals or managed-block changes becomes `blocked-dirty` with no consumer writes. Pin untracked-only-dirty plus pending removals in an integration test.
+- [x] Produce exactly one final classification per inspected consumer: `current`, `updated`, `would-update`, `review-required`, `blocked-dirty`, `missing`, or `failed`. Include repo path, applied and central commits where available, and affected paths for review/failure. Keep classification separate from application so check mode reports `would-update` without writes.
+- [x] Add spawned integration tests for current central copies, historical central copies without consumer-history proof (D3), unmatched copies, explicit overrides, project-specific roles, shallow/missing history, dirty-no-pending, dirty-pending, corrupt fences, idempotent second runs, no commits/pushes, and write containment. Assert unmatched and override bytes explicitly.
+- [x] Run `node --test tests/bee-update.test.mjs tests/bee-update-integration.test.mjs` — all pass.
+- [x] Commit: `add safe consumer tooling migration`
+
+> Review r1 should-fix (string-only harness-entry skip could let a
+> differently-spelled registry entry migrate the harness itself)
+> fixed at c3d2fec; confirmation re-review waived — the fix is the
+> reviewer's own suggested change applied near-verbatim, and the
+> fix-round verify r2 replicates the reviewer's probe as a test.
 
 ## Task 5: Orchestrate registry updates and partial failure
 
