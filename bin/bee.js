@@ -1565,6 +1565,7 @@ const INBOX_USAGE = `bee inbox — items waiting on someone (a queue, not a docu
 usage:
   bee inbox list [--for <addressee>] [--full] [--check]
   bee inbox add <addressee> <text> [--origin <role>] [--ref <path>] [--check]
+  bee inbox relay <addressee> <record-path> [--row <phase>] [--note <line>]
   bee inbox take <id>
   bee inbox edit <id> --text <text>
   bee inbox show <id> [--full]
@@ -1577,7 +1578,9 @@ flags:
                      bee inbox take <id>)
   --origin <role>    provenance on add (default: bee; capture: capture)
   --ref <path>       optional pointer riding the item (default: -)
-  --note <how>       how it was resolved (recorded on done)
+  --row <phase>      the phase row a relay links (default: -)
+  --note <how>       how it was resolved (recorded on done); on relay:
+                     the one-line what — never a gate or an instruction
   --status <path>    status file the render writes (derived view;
                      render default .hivemind/status.md; add/done/
                      capture accept it to refresh the view in the
@@ -1724,6 +1727,7 @@ function cmdInbox(rest) {
     return inboxList(sub === 'list' ? rest.slice(1) : rest);
   }
   if (sub === 'add') return inboxAdd(rest.slice(1));
+  if (sub === 'relay') return inboxRelay(rest.slice(1));
   if (sub === 'take') return inboxTake(rest.slice(1));
   if (sub === 'edit') return inboxEdit(rest.slice(1));
   if (sub === 'show') return inboxShow(rest.slice(1));
@@ -1797,6 +1801,56 @@ function inboxAdd(args) {
     ref: f.values.ref,
     check: f.values.check,
     verb: 'added',
+    statusFlag: f.values.status,
+  });
+}
+
+// The enforced relay form (read-only boundary design §6b): the item
+// text is composed mechanically from exactly three parts — the
+// one-line what (the note), the durable record's path, and the row —
+// so gates, timing, and recipient state have no free-text channel.
+// The record must exist on disk: a relay to nothing is refuseable.
+function inboxRelay(args) {
+  const f = flags(args, {
+    row: { type: 'string' },
+    note: { type: 'string' },
+    origin: { type: 'string' },
+    check: { type: 'boolean' },
+    store: { type: 'string' },
+    status: { type: 'string' },
+  }, true);
+  if (f.error) return inboxUsageErr(f.error);
+  const pos = f.positionals;
+  if (pos.length !== 2) {
+    return inboxUsageErr(
+      'bee inbox relay: expected <addressee> <record-path>');
+  }
+  const [addressee, recordPath] = pos;
+  if (addressee === '' || recordPath === '') {
+    return inboxUsageErr(
+      'bee inbox relay: <addressee> and <record-path> must not be empty');
+  }
+  if (f.values.note !== undefined && f.values.note.includes('\n')) {
+    return { code: 1, out: '',
+      err: 'bee inbox: field values must be single-line\n' };
+  }
+  const resolved = path.resolve(recordPath);
+  if (!fs.existsSync(resolved)) {
+    return { code: 1, out: '',
+      err: `bee inbox relay: no such record ${recordPath}\n` };
+  }
+  const what = f.values.note || 'relay';
+  const text = `${what} · record: ${resolved} · row: ${f.values.row || '-'}`;
+  const sp = storePathOf(f.values.store, 'inbox relay');
+  if (sp.err) return { code: 1, out: '', err: sp.err };
+  return inboxAddItem({
+    storePath: sp.path,
+    addressee,
+    text,
+    origin: f.values.origin,
+    ref: resolved,
+    check: f.values.check,
+    verb: 'relayed',
     statusFlag: f.values.status,
   });
 }

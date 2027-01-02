@@ -560,3 +560,50 @@ test('no status file: add notes on stderr, exit 0 (item 24c)', () => {
   assert.match(r.err, /status view not refreshed/);
   assert.ok(fs.readFileSync(p, 'utf8').includes('bare ask'));
 });
+
+// ---- relay: the enforced form (boundary design §6b) ----
+test('relay composes the exact three-part form', () => {
+  const p = tmpStore();
+  const rec = path.join(path.dirname(p), 'record.md');
+  fs.writeFileSync(rec, 'content');
+  const r = run(['inbox', 'relay', 'po', rec, '--row', 'P11',
+    '--note', 'design addendum landed', '--store', p]);
+  assert.equal(r.code, 0, r.err);
+  const block = fs.readFileSync(p, 'utf8').split('\n\n')[0];
+  assert.match(block,
+    /text: design addendum landed · record: .*record\.md · row: P11\n/);
+  assert.match(block, /ref: .*record\.md\n/);
+});
+
+test('relay to a nonexistent record → nonzero', () => {
+  const p = tmpStore();
+  const r = run(['inbox', 'relay', 'po', '/no/such/record.md',
+    '--store', p]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /no such record/);
+});
+
+test('relay item is claimable and closable by the resolver', () => {
+  const p = tmpStore();
+  const rec = path.join(path.dirname(p), 'record.md');
+  fs.writeFileSync(rec, 'content');
+  run(['inbox', 'relay', 'pp', rec, '--row', 'P11', '--store', p]);
+  assert.match(run(['inbox', 'list', '--for', 'pp', '--store', p]).out,
+    /IN-001/);
+  run(['inbox', 'take', 'IN-001', '--store', p]);
+  const r = run(['inbox', 'done', 'IN-001',
+    '--note', 'resolved by the record', '--store', p]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(fs.readFileSync(p, 'utf8'), /state: done\n/);
+});
+
+test('relay outside a repo without --store → clean refusal', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bee-inbox-'));
+  const rec = path.join(d, 'record.md');
+  fs.writeFileSync(rec, 'x');
+  process.chdir(d); // no .hivemind anywhere above this cwd
+  const r = run(['inbox', 'relay', 'po', rec]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /no \.hivemind under/);
+  assert.ok(!r.err.includes('undefined'));
+});
