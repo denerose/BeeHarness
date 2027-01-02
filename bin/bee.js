@@ -118,6 +118,7 @@ usage:
              | abandon <slug>
   bee level   [--repo <dir>] — read the automation level (no write command)
   bee dispatch <task-type> | list | check — the model allow-list
+  bee ping <role> <inbox-id> [--from <role>] [--machine <dir>]
   bee help | version
 
   --check   never write; report what would happen
@@ -188,6 +189,9 @@ export function run(argv) {
   }
   if (cmd === 'dispatch') {
     return cmdDispatch(rest);
+  }
+  if (cmd === 'ping') {
+    return cmdPing(rest);
   }
   if (cmd === 'worktree') {
     return cmdWorktree(rest);
@@ -3560,6 +3564,140 @@ const DISPATCHES = {
   review: { model: 'zai/glm-5.3-flash', thinking: 'high',
     backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
 };
+
+// ---- bee ping (P11 task 5): the relay nudge --------------------
+// A relay is two acts: the inbox item (bee inbox relay) and one
+// paseo send into the standing peer session. This is the thin CLI
+// over the second act: resolve the peer by role name or Paseo
+// label, write a self-identifying prompt file, send with steer
+// pinned (--behavior steer — the semantics never depend on the
+// invoker; from a person the default is interrupt). No peer
+// session: exit 1 telling the sender the L1 contract (the keeper
+// keeps the tabs open; paseo run with the role's wake line is L2's
+// spawn-on-demand, not L1's). Self-identification: --from wins,
+// else exactly one .hivemind/sessions/<role>.md names the sender.
+const PING_ROLES = ['power-planner', 'project-orchestrator',
+  'keeper-secretary'];
+
+function paseoRun(args) {
+  return spawnSync('paseo', args,
+    { encoding: 'utf8', timeout: 30000 });
+}
+
+// Resolve <role> to a running Paseo peer id via `paseo ls --json`.
+// Matches the role name against id/label/name (case-insensitive).
+function pingResolvePeer(role) {
+  const ls = paseoRun(['ls', '--json']);
+  if (ls.error) {
+    return { err: `bee ping: cannot run paseo: ${ls.error.message}\n` };
+  }
+  let agents;
+  try {
+    agents = JSON.parse(ls.stdout || '[]');
+  } catch (e) {
+    return { err: `bee ping: cannot parse paseo ls --json output: ` +
+      `${e.message}\n` };
+  }
+  if (!Array.isArray(agents)) {
+    return { err: 'bee ping: paseo ls --json is not an agent array\n' };
+  }
+  const needle = role.toLowerCase().replace(/[-_ ]+/g, '-');
+  const norm = (v) => v.toLowerCase().replace(/[-_ ]+/g, '-');
+  const live = agents.filter((a) => a.status !== 'closed' &&
+    a.status !== 'archived');
+  const hit = live.find((a) => [a.id, a.label, a.name, a.agentName,
+    a.role].some((v) => typeof v === 'string' &&
+      norm(v).includes(needle)));
+  if (hit === undefined) {
+    return { err: `bee ping: no running session for ${role} — at L1 ` +
+      'the keeper keeps the tabs open; start it, or use paseo run ' +
+      'with the role\'s wake line (L2 spawn-on-demand is not L1\'s)\n' };
+  }
+  return { peer: hit.id !== undefined ? String(hit.id) : role };
+}
+
+// --from wins; else exactly one .hivemind/sessions/<role>.md in the
+// consumer repo names the sender role; zero or several → require
+// --from (a repo running two roles cannot self-identify).
+function pingSelfRole(fromFlag) {
+  if (fromFlag !== undefined) {
+    if (!PING_ROLES.includes(fromFlag)) {
+      return { err: `bee ping: unknown role '${fromFlag}' — one of ` +
+        `${PING_ROLES.join(', ')}\n` };
+    }
+    return { role: fromFlag };
+  }
+  const top = spawnSync('git', ['rev-parse', '--show-toplevel'],
+    { encoding: 'utf8' });
+  const base = top.status === 0 ? top.stdout.trim() : process.cwd();
+  const dir = path.join(base, '.hivemind', 'sessions');
+  let names;
+  try {
+    names = fs.readdirSync(dir).filter((f) => f.endsWith('.md'));
+  } catch (e) {
+    return { err: 'bee ping: cannot self-identify — no ' +
+      '.hivemind/sessions/ here; pass --from <role>\n' };
+  }
+  const hits = names
+    .map((f) => f.replace(/\.md$/, ''))
+    .filter((r) => PING_ROLES.includes(r));
+  if (hits.length !== 1) {
+    return { err: `bee ping: cannot self-identify — ` +
+      `${hits.length === 0 ? 'no' : 'several'} session file(s) here ` +
+      `(${names.join(', ') || 'none'}) — pass --from <role>\n` };
+  }
+  return { role: hits[0] };
+}
+
+function cmdPing(args) {
+  const f = flags(args, { from: { type: 'string' },
+    machine: { type: 'string' } }, true);
+  if (f.error) {
+    const msg = f.error && f.error.message ? f.error.message
+      : String(f.error).replace(/^Error: /, '');
+    return { code: 1, out: '', err: msg + '\n' };
+  }
+  const pos = f.positionals;
+  if (pos.length !== 2) {
+    return { code: 1, out: '',
+      err: 'bee ping: expected <role> <inbox-id>\n' };
+  }
+  const [role, id] = pos;
+  if (!PING_ROLES.includes(role)) {
+    return { code: 1, out: '',
+      err: `bee ping: unknown role '${role}' — one of ` +
+        `${PING_ROLES.join(', ')}\n` };
+  }
+  const self = pingSelfRole(f.values.from);
+  if (self.err) return { code: 1, out: '', err: self.err };
+  const peer = pingResolvePeer(role);
+  if (peer.err) return { code: 1, out: '', err: peer.err };
+  const file = path.join(machineDirOf(f.values.machine), `ping-${id}.txt`);
+  const prompt = `ping from ${self.role}: you have an item ${id} in ` +
+    `your inbox (bee inbox list --for ${role})\n`;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, prompt);
+  } catch (e) {
+    return { code: 1, out: '',
+      err: `bee ping: cannot write ${file}: ${e.message}\n` };
+  }
+  const send = paseoRun(['send', peer.peer,
+    '--prompt-file', file, '--behavior', 'steer', '--no-wait']);
+  if (send.error) {
+    return { code: 1, out: '',
+      err: `bee ping: send failed: ${send.error.message}\n` };
+  }
+  if (send.status !== 0) {
+    return { code: 1, out: '',
+      err: `bee ping: send exited ${send.status}: ` +
+        `${(send.stderr || send.stdout || '').trim()}\n` };
+  }
+  return { code: 0,
+    out: `bee ping: ${id} nudged to ${role} (peer ${peer.peer}) — ` +
+      `they read the item with bee inbox list --for ${role}\n`,
+    err: '' };
+}
 
 // The dispatch design's plan-time work: classify a Paseo spawn's
 // out-of-credit error so callers can apply the once-only backup rule.
