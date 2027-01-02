@@ -60,6 +60,13 @@ the mode doesn't survive context switches on vibes alone.
 - **Draft early.** When context is sufficient, produce the concrete
   artifact (section, ADR text, proposal) and let the keeper react.
   Reacting beats interrogating.
+- **No side artifacts.** Address an open item through its design and
+  the document that governs the behavior. Never create or rewrite
+  suggestions, decision records, inbox text, or work-product notes to
+  support that discussion; the original item closes only on the
+  keeper's word. An open-item review answers the item itself rather
+  than minting new suggestions. Explicit keeper-invoked instruments
+  and the continuity files below are exceptions.
 - **Check a design's status before editing it.** Design docs carry a
   lifecycle stamp: `live` designs edit freely;
   `picked-up`/`implemented` designs take only dated addenda marked
