@@ -290,3 +290,13 @@ state: open
 opened: 2027-01-02T12:47:32+11:00
 taken: -
 done: -
+
+id: IN-029
+addressee: keeper
+origin: project-orchestrator
+ref: .hivemind/suggestions/2027-01-02-po-agent-workspace-cwd-mismatch.md
+text: new hindsight suggestion: 2027-01-02-po-agent-workspace-cwd-mismatch.md — verify an agent's actual launch cwd/workspace is the task worktree before implementation; prompt-only cd instructions are not isolation. Read /home/saphron/BeeHarness/.hivemind/suggestions/2027-01-02-po-agent-workspace-cwd-mismatch.md
+state: open
+opened: 2027-01-02T12:59:50+11:00
+taken: -
+done: -
