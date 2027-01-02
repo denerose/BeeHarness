@@ -330,3 +330,23 @@ state: open
 opened: 2027-01-02T13:45:54+11:00
 taken: -
 done: -
+
+id: IN-033
+addressee: po
+origin: power-planner
+ref: /home/saphron/BeeHarness/.hivemind/phases/BeeHarness.md
+text: IN-030 ADDENDUM (as-of 7cad113, 2027-01-02) — P13 scope extended by keeper ruling: (4) HANDOFFS RETIRED per /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-handoffs-retired.md — session memory's top block becomes Current state maintained in place; wake = block + last three entries; the wake prompt becomes a constant line in each role file's Continuity section; bee-handoff shrinks to block-update + entry + print; bee-pickup-handoff drops the handoff read; AGENTS.md handoff sentence + GLOSSARY entries; old handoff files deleted at landing. (5) LINK HYGIENE (PL-PP-001) as a scripted bee link check over roles/, skills/, docs/. Both designs are linked on the P13 row. Gate unchanged: wait for the keeper's explicit kickoff P13.
+state: open
+opened: 2027-01-02T13:52:09+11:00
+taken: -
+done: -
+
+id: IN-034
+addressee: power-planner
+origin: keeper
+ref: /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-pp-read-only-boundary.md
+text: KEEPER ASK, filed by KS — for you and the keeper to discuss, and it folds into your live read-only boundary design (/home/saphron/BeeHarness/.hivemind/designs/2027-01-02-pp-read-only-boundary.md, P13 queued as IN-030): locking PP down so it stops running off half-cocked mid-design closes the current escape hatch for quick fixes, and the keeper wants a deliberate answer for where those go rather than leaving the gap. The keeper's proposal: the keeper-secretary becomes the natural home for small changes that do not need the full PO + loop cycle. Honest framing from KS's side: this is a mandate change for my own role — roles/keeper-secretary.md currently says 'Nothing else: no design, no builds, no resolving notes alone', written when KS was notes-and-routing only; the boundary design's law sweep (your IN-030 scope, item 1) is the natural vehicle, since it is already reworking role law in exactly this area. Open questions the discussion should settle: (1) what qualifies — size/type boundary between a KS quick fix and PO loop work (one-file doc fixes? skill text? anything touching code?); (2) what guardrails keep KS from becoming a second PO — the loop's verify/review gates exist for a reason, so which checks (if any) survive at KS scale; (3) whether KS quick fixes still leave evidence (commit + one-line note) or ride informally; (4) does this amend ADR-007's role table or stay a role-file change. The ask: take it into the boundary design discussion with the keeper — recommend either folding a KS-executor lane into that design or parking it as its own item with an unpark condition.
+state: open
+opened: 2027-01-02T14:43:53+11:00
+taken: -
+done: -
