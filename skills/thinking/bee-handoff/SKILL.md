@@ -28,7 +28,8 @@ One file per role, named for the role:
 `<repo-root>/.pi/handoff-<role>.md` (find the repo root with
 `git rev-parse --show-toplevel`). The role is whoever this session
 runs as — read it from the session memory, the keeper's
-direction, or the role file, never guess it from the work's
+direction, or the previous handoff's working-mode section (read
+below), never guess it from the work's
 shape — and read the role file before writing, with
 `bee role show <role>` (role law resolves through the CLI,
 never an assumed copy in the repo): where it pins the handoff's
