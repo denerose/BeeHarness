@@ -117,6 +117,7 @@ usage:
              | merge <slug>
              | abandon <slug>
   bee level   [--repo <dir>] — read the automation level (no write command)
+  bee dispatch <task-type> | list | check — the model allow-list
   bee help | version
 
   --check   never write; report what would happen
@@ -184,6 +185,9 @@ export function run(argv) {
   }
   if (cmd === 'level') {
     return cmdLevel(rest);
+  }
+  if (cmd === 'dispatch') {
+    return cmdDispatch(rest);
   }
   if (cmd === 'worktree') {
     return cmdWorktree(rest);
@@ -3531,6 +3535,81 @@ function readConsumerOverrides(repoRoot) {
   }
   return { level: fields.level, gates: fields.gates,
     roleOverrides, templateOverrides };
+}
+
+// ---- bee dispatch (P11 task 4): the model allow-list ----------
+// Harness dispatches launched through Paseo choose a model only
+// from this table. One backup per type, used once, only on primary
+// unavailability (credit exhausted, provider down) — never on task
+// failure or empty output: that is infrastructure failure, two
+// empty results then stop and escalate. The Record step logs
+// model: and thinking: from the dispatch; a review record without
+// a table-sourced model line, or naming an unlisted model, is not
+// evidence.
+const DISPATCHES = {
+  implement: { model: 'zai/glm-5.3-flash', thinking: 'medium',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  verify: { model: 'zai/glm-5.3-flash', thinking: 'low',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  'skill-test': { model: 'zai/glm-5.3-flash', thinking: 'medium',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  argue: { model: 'zai/glm-5.3-flash', thinking: 'medium',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  'plan-review': { model: 'zai/glm-5.3-flash', thinking: 'high',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+  review: { model: 'zai/glm-5.3-flash', thinking: 'high',
+    backup: 'openrouter/moonshotai/kimi-k3.2-flash' },
+};
+
+// The dispatch design's plan-time work: classify a Paseo spawn's
+// out-of-credit error so callers can apply the once-only backup rule.
+export function isCreditExhausted(errText) {
+  return /out of credit|insufficient (credit|quota)|402/i
+    .test(errText || '');
+}
+
+function cmdDispatch(rest) {
+  const [sub] = rest;
+  if (sub === undefined || sub === 'list') {
+    let out = `${Object.keys(DISPATCHES).length} dispatch type(s)` +
+      (sub === undefined ? ' — bee dispatch <type> prints one\n' : '\n');
+    for (const [type, d] of Object.entries(DISPATCHES)) {
+      out += `${type} · model ${d.model} · thinking ${d.thinking} · ` +
+        `backup ${d.backup} (once, only on primary unavailability)\n`;
+    }
+    return { code: 0, out, err: '' };
+  }
+  if (sub === 'check') {
+    const bad = [];
+    for (const [type, d] of Object.entries(DISPATCHES)) {
+      if (!d.model.includes('/')) bad.push(`${type}: bad model`);
+      if (!['low', 'medium', 'high'].includes(d.thinking)) {
+        bad.push(`${type}: bad thinking`);
+      }
+      if (!d.backup.includes('/')) bad.push(`${type}: bad backup`);
+      if (d.backup.split('/')[0] === d.model.split('/')[0]) {
+        bad.push(`${type}: backup provider matches primary`);
+      }
+    }
+    if (bad.length > 0) {
+      return { code: 1, out: '' ,
+        err: 'bee dispatch: check failed —\n' +
+          bad.map((b) => `  ${b}\n`).join('') };
+    }
+    return { code: 0,
+      out: `bee dispatch: check — ${Object.keys(DISPATCHES).length} ` +
+        'type(s) ok\n', err: '' };
+  }
+  if (DISPATCHES[sub] !== undefined) {
+    const d = DISPATCHES[sub];
+    return { code: 0,
+      out: `bee dispatch: ${sub} · model ${d.model} · thinking ` +
+        `${d.thinking} · backup ${d.backup} (once, only on primary ` +
+        'unavailability)\n', err: '' };
+  }
+  return { code: 1, out: '' ,
+    err: `bee dispatch: unknown type '${sub}' — one of ` +
+      `${Object.keys(DISPATCHES).join(', ')}\n` };
 }
 
 // ---- bee level (P11 task 3): pure read, no write command -----
