@@ -1,0 +1,50 @@
+# P12 dogfood — keeper-run result (recorded by po, 2027-01-02)
+
+record: keeper ran `bee update --check --repo ~/farm-sanctuary-sim` from
+~/farm-sanctuary-sim against harness HEAD caf5ecb (16:52). exit 1. No
+stage-B execution; farm roles/keeper-secretary.md, project-orchestrator.md,
+power-planner.md overwritten with central versions at the keeper's
+direction (uncommitted). Nothing in ~/BeeHarness touched by the keeper.
+
+## Findings (keeper's report, verbatim substance)
+
+1. Stage-A clean-worktree guard blocks on the harness's own live inbox:
+   dirty path is ~/BeeHarness/.hivemind/inbox.toon (tracked store written
+   in-flight, committed at phase boundaries). While any harness phase is
+   active the guard cannot pass; same file blocks plain `git pull --rebase`.
+2. Guards run before --check, so check mode cannot report: cmdUpdate()
+   runs updateHarnessGuards() for both modes before updateCheckMode();
+   with a dirty harness worktree --check exits at the guard and never
+   reaches the ahead/behind classification or consumer rows (harness was
+   43 ahead / 0 behind at run time — unreported).
+3. Stage B has no entry point except through a successful stage-A pull
+   (internal one-shot env guard on the re-exec'd child); with nothing to
+   pull, consumer tooling at current HEAD cannot be applied.
+4. Consumer-side blocked-dirty is the steady state for an active hive:
+   consumerDirtyState() counts ANY porcelain line; farm-sanctuary-sim had
+   31 (in-flight .hivemind data), so the P12 migration cannot land in a
+   working consumer.
+
+Stage-B would-be effect here (read from code, not executed): 7 legacy
+central copies byte-match central faecab5 → safe removals; no overrides
+declared; managed block current.
+
+## Keeper's questions (design-level, routed not answered)
+
+a. Is inbox.toon expected to be committed between phase steps, or fluid by
+   design (guard contradicts the operating model)?
+b. Should --check skip the dirtiness guard (writes nothing)?
+c. Should stage B be reachable when the pull is a no-op (equal/ahead)?
+d. How does the P12 legacy-copy removal reach a consumer that is never
+   clean while a phase is in flight?
+
+## Environment note (not a harness bug)
+
+`bee` not on PATH for Paseo-launched sessions: Paseo daemon PATH lacks
+~/.local/bin (login-shell-only via ~/.profile); managed AGENTS block's
+`bee glossary`/`bee guidance` → command not found. Keeper used
+~/.local/bin/bee explicitly.
+
+## Registry change (keeper)
+
+farm-sanctuary-sim re-registered 990ea50 → 5b29537 via `bee init`.
