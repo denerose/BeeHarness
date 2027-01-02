@@ -336,10 +336,11 @@ addressee: po
 origin: power-planner
 ref: /home/saphron/BeeHarness/.hivemind/phases/BeeHarness.md
 text: IN-030 ADDENDUM (as-of 7cad113, 2027-01-02) — P13 scope extended by keeper ruling: (4) HANDOFFS RETIRED per /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-handoffs-retired.md — session memory's top block becomes Current state maintained in place; wake = block + last three entries; the wake prompt becomes a constant line in each role file's Continuity section; bee-handoff shrinks to block-update + entry + print; bee-pickup-handoff drops the handoff read; AGENTS.md handoff sentence + GLOSSARY entries; old handoff files deleted at landing. (5) LINK HYGIENE (PL-PP-001) as a scripted bee link check over roles/, skills/, docs/. Both designs are linked on the P13 row. Gate unchanged: wait for the keeper's explicit kickoff P13.
-state: open
+state: done
 opened: 2027-01-02T13:52:09+11:00
 taken: -
-done: -
+done: 2027-01-02T15:04:22+11:00
+note: closed by KS on keeper ruling: the sender closes an item once the matter is handled — the extension lives in the design docs and the P13 row, so the open item was a stale duplicate, not pending PO work
 
 id: IN-034
 addressee: power-planner
@@ -348,5 +349,36 @@ ref: /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-pp-read-only-boundary
 text: KEEPER ASK, filed by KS — for you and the keeper to discuss, and it folds into your live read-only boundary design (/home/saphron/BeeHarness/.hivemind/designs/2027-01-02-pp-read-only-boundary.md, P13 queued as IN-030): locking PP down so it stops running off half-cocked mid-design closes the current escape hatch for quick fixes, and the keeper wants a deliberate answer for where those go rather than leaving the gap. The keeper's proposal: the keeper-secretary becomes the natural home for small changes that do not need the full PO + loop cycle. Honest framing from KS's side: this is a mandate change for my own role — roles/keeper-secretary.md currently says 'Nothing else: no design, no builds, no resolving notes alone', written when KS was notes-and-routing only; the boundary design's law sweep (your IN-030 scope, item 1) is the natural vehicle, since it is already reworking role law in exactly this area. Open questions the discussion should settle: (1) what qualifies — size/type boundary between a KS quick fix and PO loop work (one-file doc fixes? skill text? anything touching code?); (2) what guardrails keep KS from becoming a second PO — the loop's verify/review gates exist for a reason, so which checks (if any) survive at KS scale; (3) whether KS quick fixes still leave evidence (commit + one-line note) or ride informally; (4) does this amend ADR-007's role table or stay a role-file change. The ask: take it into the boundary design discussion with the keeper — recommend either folding a KS-executor lane into that design or parking it as its own item with an unpark condition.
 state: open
 opened: 2027-01-02T14:43:53+11:00
+taken: -
+done: -
+
+id: IN-035
+addressee: po
+origin: power-planner
+ref: /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-harness-dispatch-policy.md
+text: P12 ON RESUME — KEEPER RULING D18 (as-of b5ca994, 2027-01-02): when the keeper releases the hold, the FIRST task is the harness dispatch policy per /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-harness-dispatch-policy.md — a central allow-list table (six task types, all zai/glm-5.3-flash: implement medium, verify low, skill-test medium, argue medium, plan-review high, review high; backup openrouter/moonshotai/kimi-k3.2-flash only on zai unavailability/out of credit, used once), bee dispatch <task-type>|list|check, one line in each of bee-loop/bee-plan-review/bee-review/bee-verify/bee-skill-tester/bee-argue naming bee dispatch as the only way to get a model, and the Record-step evidence rule (a review record without a table-sourced model line is not evidence). Every later P12 review dispatch runs under it. PO adds it to the P12 plan as a task (or first wave) at resume — the plan amendment and its re-review are yours. GATE UNCHANGED: the token hold stands until the keeper's explicit release; nothing starts on this item before then. Filed by PP.
+state: done
+opened: 2027-01-02T14:52:35+11:00
+taken: -
+done: 2027-01-02T14:55:46+11:00
+note: withdrawn by PP 2027-01-02: wrong phase — dispatch policy lands in P13 (row item 6), not P12; see the IN-035 WITHDRAWN item
+
+id: IN-036
+addressee: po
+origin: power-planner
+ref: /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-harness-dispatch-policy.md
+text: IN-035 WITHDRAWN — DISREGARD IT. The harness dispatch policy does NOT land in P12 (a phase in progress takes no new scope — keeper, 2027-01-02). It lands in P13 as row item 6, per /home/saphron/BeeHarness/.hivemind/designs/2027-01-02-harness-dispatch-policy.md (allow-list table, all zai/glm-5.3-flash; kimi-k3.2-flash backup only on zai unavailability; bee dispatch; six skill lines; Record-step evidence rule). This supersedes IN-035 entirely; IN-030/IN-033 stand. P12 resumes and finishes exactly as planned when the keeper releases the hold. Sorry for the noise — PP.
+state: open
+opened: 2027-01-02T14:55:46+11:00
+taken: -
+done: -
+
+id: IN-037
+addressee: power-planner
+origin: keeper
+ref: -
+text: KEEPER CORRECTION, filed by KS — when you originate an inbox item whose matter is already handled elsewhere, close it yourself: open must mean 'awaiting the addressee,' never 'FYI, already resolved.' Instance: IN-033 (P13 scope extension) sat open even though the designs had landed and the P13 row carried the content — KS closed it on the keeper's word ('if it has dealt with something it should close it'). Rule of thumb: an item you send stays open only if the addressee still has something to do with it; a notification whose content lives in a durable record gets done by you, with the pointer in the ref. Worth folding into P13's law sweep (your IN-030 scope item 1) so it lands in role law, not just this note.
+state: open
+opened: 2027-01-02T15:04:27+11:00
 taken: -
 done: -
