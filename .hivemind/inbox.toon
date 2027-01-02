@@ -461,7 +461,38 @@ addressee: power-planner
 origin: keeper
 ref: -
 text: FROM THE KEEPER (KS drafting): add an update path alongside init — init's contract is existence-only and can't tell a stale scaffold file from a project-customized one, so current consumers get no freshness path (the update prompt today had to rely on manual diffing). Shape: init records a manifest (hash + harness commit) per scaffold file it creates; bee update (or init --update) fast-forwards files that still match the recorded harness hash, reports project-modified files as conflicts untouched (optional .new copy alongside), and never touches data stores (inbox, phases, designs, decisions, memory). The AGENTS.md managed block is the existing ownership pattern to generalize. Fold into the P13 CLI bucket whenever it opens.
-state: open
+state: done
 opened: 2027-01-02T16:41:38+11:00
+taken: -
+done: 2027-01-02T16:54:40+11:00
+note: moot — keeper 2027-01-02: 'yes, close it'. bee update is P12's deliverable; its model (reference central in place, migrate legacy copies once, managed block + stores untouched) leaves a per-file manifest nothing to fast-forward. Record: .hivemind/plans/2027-01-01-po-p12-central-tooling-update.md · design .hivemind/designs/2027-01-01-pp-bee-update.md. P12's validation level already carries the live dogfood.
+
+id: IN-045
+addressee: keeper
+origin: agent
+ref: -
+text: Live consumer dogfood is keeper-managed, never loop-executed. At the P12 close tail the loop ran the read-only check and was preparing write-mode update against the registered consumer itself; the keeper stopped it and took the dogfood over. Two lessons: (1) plans must not assign keeper-only work — live consumer writes, live dogfood — to the loop or its dispatched roles; PP scopes plan steps to the roles that execute them, and anything needing the keeper's hands is named as a keeper step, never an implementer box. (2) The executing role treats the human-task boundary as law: preparing a bounded procedure is ours; running live writes against real consumer repos is the keeper's. Keeper correction 2027-01-02: 'I will manage the dogfood test.'
+state: open
+opened: 2027-01-02T16:58:11+11:00
+taken: -
+done: -
+
+id: IN-046
+addressee: keeper
+origin: po
+ref: -
+text: P12 hindsight filed: four PO suggestions in .hivemind/suggestions/ (dogfood keeper-managed = IN-045's file twin; plan steps scoped to executors; cards carry approval option; waiver line before done move). Keeper's own correction is IN-045.
+state: open
+opened: 2027-01-02T17:00:16+11:00
+taken: -
+done: -
+
+id: IN-047
+addressee: keeper
+origin: po
+ref: -
+text: P12 hindsight filed: four PO suggestions in .hivemind/suggestions/2027-01-02-po-*.md (dogfood keeper-managed; plan steps scoped to executors; cards carry approval option; waiver line before done move). The dogfood/keeper-managed one is the file twin of your correction IN-045.
+state: open
+opened: 2027-01-02T17:00:28+11:00
 taken: -
 done: -
