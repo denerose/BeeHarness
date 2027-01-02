@@ -10,7 +10,11 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { run } from '../bin/bee.js';
+
+const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(TESTS_DIR, '..');
 
 function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'bee-design-'));
@@ -266,4 +270,72 @@ test('help exits 0 with usage; new refuses empty slug + newlines', () => {
   assert.equal(nl.code, 1);
   assert.match(nl.err, /single-line/);
   assert.equal(fs.readdirSync(dir).length, 0);
+});
+
+// ---- P12 task 1: central template resolution for design new ----
+
+// Run `bee design …` from inside a consumer repo with no
+// BEE_DESIGN_DIR: the designs dir follows the cwd repo, and
+// template resolution sees the consumer's config.toon.
+function inConsumer(dir, argv) {
+  const prevEnv = process.env.BEE_DESIGN_DIR;
+  const prevCwd = process.cwd();
+  delete process.env.BEE_DESIGN_DIR;
+  try {
+    process.chdir(dir);
+    return run(['design', ...argv]);
+  } finally {
+    process.chdir(prevCwd);
+    if (prevEnv !== undefined) process.env.BEE_DESIGN_DIR = prevEnv;
+  }
+}
+
+test('new in a consumer with no copied template uses the central template', () => {
+  const { dir, designs } = tmpGitRepo();
+  // no roles/, no config, no copied TEMPLATE — a fresh consumer
+  const r = inConsumer(dir, ['new', 'Central template source']);
+  assert.equal(r.code, 0, r.err);
+  const file = path.join(designs,
+    `${today()}-central-template-source.md`);
+  const text = fs.readFileSync(file, 'utf8');
+  const central = fs.readFileSync(
+    path.join(REPO_ROOT, '.hivemind', 'designs', 'TEMPLATE.md'),
+    'utf8');
+  assert.equal(text, central
+    .replace('<Title>', 'Central template source')
+    .replace('**Date:** YYYY-MM-DD', `**Date:** ${today()}`));
+  // the consumer gains the doc only — no template copy of its own
+  assert.equal(fs.readdirSync(designs).length, 1);
+});
+
+test('new uses the explicit design-template override when configured', () => {
+  const { dir, designs } = tmpGitRepo();
+  const central = fs.readFileSync(
+    path.join(REPO_ROOT, '.hivemind', 'designs', 'TEMPLATE.md'),
+    'utf8');
+  const local = central.replace('## The problem',
+    '## The problem (LOCAL OVERRIDE)');
+  fs.writeFileSync(path.join(designs, 'TEMPLATE.md'), local);
+  fs.writeFileSync(path.join(dir, '.hivemind', 'config.toon'),
+    'level :: L1\ngates :: x · y\ntemplate-overrides :: design\n');
+  const r = inConsumer(dir, ['new', 'Override template source']);
+  assert.equal(r.code, 0, r.err);
+  const file = path.join(designs,
+    `${today()}-override-template-source.md`);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.includes('## The problem (LOCAL OVERRIDE)'));
+  assert.equal(text, local
+    .replace('<Title>', 'Override template source')
+    .replace('**Date:** YYYY-MM-DD', `**Date:** ${today()}`));
+});
+
+test('new refuses a malformed consumer config with its path', () => {
+  const { dir, designs } = tmpGitRepo();
+  fs.writeFileSync(path.join(dir, '.hivemind', 'config.toon'),
+    'not a field line\n');
+  const r = inConsumer(dir, ['new', 'Bad config design']);
+  assert.equal(r.code, 1);
+  assert.ok(r.err.includes(path.join(dir, '.hivemind', 'config.toon')),
+    'error names the config path');
+  assert.equal(fs.readdirSync(designs).length, 0, 'nothing written');
 });

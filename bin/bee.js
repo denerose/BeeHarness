@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // bee — BeeHarness CLI. `bee report`, `bee init`, `bee inbox`,
 // `bee capture`, `bee suggest`, `bee park`, `bee memory`, `bee design`,
-// `bee verify`, `bee logbook`, `bee glossary`, `bee task`, `bee guidance`,
+// `bee role`, `bee verify`, `bee logbook`, `bee glossary`, `bee task`, `bee guidance`,
 // `bee phase`, `bee worktree`.
 // Specs: ADR-008 + its P9 amendment (keeper oversight; the
 // report is the derived tracker), ADR-005 amendment
@@ -96,6 +96,7 @@ usage:
              | new "<title>" [--check]
              | pick-up <doc> --phase <n> [--check]
              | implement <doc> --phase <n> --merge <hash> [--check]
+  bee role   [list] | show <name> | path <name>
   bee capture "<thought>"
   bee suggest "<text>" [--harness] [--origin <role>] [--ref <path>]
               [--store <path>] [--machine <dir>]
@@ -148,6 +149,9 @@ export function run(argv) {
   }
   if (cmd === 'design') {
     return cmdDesign(rest);
+  }
+  if (cmd === 'role') {
+    return cmdRole(rest);
   }
   if (cmd === 'capture') {
     return cmdCapture(rest);
@@ -3009,6 +3013,362 @@ function memorySupersede(args) {
     err: '' };
 }
 
+// ---- central roles + templates (P12 task 1) ----------------------
+// Roles and the two generic templates are central: they live in
+// the harness repo (REPO_ROOT) and consumers keep no copies. A
+// consumer opts into a local override explicitly through
+// .hivemind/config.toon (role-overrides / template-overrides
+// lines); an unlisted leftover copy NEVER shadows central. One
+// shared resolution path serves `bee role`, `bee design new`, and
+// the init/update stages that follow — never a second copy of
+// the rule.
+
+// The repo a command runs against: cwd's git toplevel, or null
+// outside any repo (central-only resolution there). Never the
+// harness checkout by default.
+function callerRepoRoot() {
+  const r = spawnSync('git', ['rev-parse', '--show-toplevel'],
+    { cwd: process.cwd(), encoding: 'utf8' });
+  if (r.error || r.status !== 0) return null;
+  const t = r.stdout.trim();
+  return t === '' ? null : t;
+}
+
+// Central role names: *.md in REPO_ROOT/roles minus README.md
+// (the README documents the directory; it stays a legacy
+// migration candidate only, never a role).
+function centralRoleNames() {
+  try {
+    return fs.readdirSync(path.join(REPO_ROOT, 'roles'))
+      .filter((n) => n.endsWith('.md') && n !== 'README.md')
+      .map((n) => n.slice(0, -3)).sort();
+  } catch {
+    return []; // absent/empty central roles dir → no central roles
+  }
+}
+
+function centralRolePath(name) {
+  return path.join(REPO_ROOT, 'roles', `${name}.md`);
+}
+
+// Consumer-side role names, same README exclusion.
+function consumerRoleNames(repoRoot) {
+  if (!repoRoot) return [];
+  try {
+    return fs.readdirSync(path.join(repoRoot, 'roles'))
+      .filter((n) => n.endsWith('.md') && n !== 'README.md')
+      .map((n) => n.slice(0, -3)).sort();
+  } catch {
+    return [];
+  }
+}
+
+function consumerRolePath(repoRoot, name) {
+  return path.join(repoRoot, 'roles', `${name}.md`);
+}
+
+// A role-name rejection reason, or null when the name is
+// syntactically fine (it may still be unknown).
+function roleNameRejected(name) {
+  if (name === '') return 'the name is empty';
+  if (name.includes('/') || name.includes('\\')) {
+    return `'${name}' carries a path separator`;
+  }
+  if (name === '.' || name === '..') {
+    return `'${name}' is not a role name`;
+  }
+  return null;
+}
+
+function availableRolesLine(repoRoot) {
+  const central = centralRoleNames();
+  const parts = [`available central roles: ${central.join(', ') || '(none)'}`];
+  if (repoRoot) {
+    const project = consumerRoleNames(repoRoot)
+      .filter((n) => !central.includes(n));
+    parts.push(`project roles: ${project.join(', ') || '(none)'}`);
+  }
+  return parts.join('; ');
+}
+
+// The two generic templates and their repo-relative paths.
+const TEMPLATE_KINDS = { design: 'designs', phases: 'phases' };
+
+function templateRel(kind) {
+  return `.hivemind/${TEMPLATE_KINDS[kind]}/TEMPLATE.md`;
+}
+
+function centralTemplatePath(kind) {
+  return path.join(REPO_ROOT, '.hivemind', TEMPLATE_KINDS[kind],
+    'TEMPLATE.md');
+}
+
+function consumerTemplatePath(repoRoot, kind) {
+  return path.join(repoRoot, '.hivemind', TEMPLATE_KINDS[kind],
+    'TEMPLATE.md');
+}
+
+// .hivemind/config.toon reader. Preserves the original fields
+// (level, gates — returned verbatim) and recognizes the P12
+// override lines:
+//   role-overrides :: <name> [ · <name> …]
+//   template-overrides :: design [ · phases]
+// Unknown or malformed override entries fail with a
+// path-specific error rather than being ignored. Returns
+// { level, gates, roleOverrides, templateOverrides } or { err }.
+function readConsumerOverrides(repoRoot) {
+  const empty = { level: undefined, gates: undefined,
+    roleOverrides: [], templateOverrides: [] };
+  if (!repoRoot) return empty;
+  const cfgPath = path.join(repoRoot, '.hivemind', 'config.toon');
+  let text;
+  try {
+    text = fs.readFileSync(cfgPath, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return empty;
+    return { err: `${cfgPath}: cannot read: ${e.message}\n` };
+  }
+  const bad = (msg) => ({ err: `${cfgPath}: ${msg}\n` });
+  const fields = {};
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() === '' || line.startsWith('#')) continue;
+    const m = /^([A-Za-z-]+)\s*::\s*(.*)$/.exec(line);
+    if (!m) {
+      return bad(`line ${i + 1} is not a 'key :: value' field — ` +
+        'hand-fix the config, then retry');
+    }
+    if (fields[m[1]] !== undefined) {
+      return bad(`duplicate key '${m[1]}' — merge the lines into one`);
+    }
+    fields[m[1]] = m[2].trim();
+  }
+  const roleOverrides = [];
+  const templateOverrides = [];
+  for (const [key, into] of [['role-overrides', roleOverrides],
+    ['template-overrides', templateOverrides]]) {
+    const val = fields[key];
+    if (val === undefined) continue;
+    const entries = val.split('·').map((s) => s.trim())
+      .filter((s) => s !== '');
+    if (entries.length === 0) {
+      return bad(`'${key} :: ${val}' lists no entries`);
+    }
+    for (const entry of entries) {
+      if (into.includes(entry)) {
+        return bad(`'${key}' lists '${entry}' twice`);
+      }
+      into.push(entry);
+    }
+  }
+  // Entry validation — fail loud, never ignore: a role override
+  // must be a real role (central or project) with a local file to
+  // override with; a template override must name one of the two
+  // kinds and have the local same-path template.
+  const central = centralRoleNames();
+  const project = consumerRoleNames(repoRoot)
+    .filter((n) => !central.includes(n));
+  for (const name of roleOverrides) {
+    const rejected = roleNameRejected(name);
+    if (rejected) return bad(`role-overrides entry ${rejected}`);
+    if (!central.includes(name) && !project.includes(name)) {
+      return bad(`unknown role override '${name}' — ` +
+        `${availableRolesLine(repoRoot)}`);
+    }
+    if (!fs.existsSync(consumerRolePath(repoRoot, name))) {
+      return bad(`role override '${name}' has no local ` +
+        `roles/${name}.md to override with`);
+    }
+  }
+  for (const kind of templateOverrides) {
+    if (TEMPLATE_KINDS[kind] === undefined) {
+      return bad(`unknown template override '${kind}' — expected ` +
+        'design or phases');
+    }
+    if (!fs.existsSync(consumerTemplatePath(repoRoot, kind))) {
+      return bad(`template override '${kind}' has no local ` +
+        `${templateRel(kind)} to override with`);
+    }
+  }
+  return { level: fields.level, gates: fields.gates,
+    roleOverrides, templateOverrides };
+}
+
+// Central-first role resolution (the one shared path): a central
+// name resolves centrally unless the caller repo's config
+// explicitly overrides it (then the local copy wins); a
+// noncentral name may resolve to the caller repo's own
+// roles/<name>.md; an unlisted leftover copy never shadows
+// central. Returns { path, kind } (kind: central | project |
+// override) or { err }.
+function resolveRole(name, repoRoot) {
+  const rejected = roleNameRejected(name);
+  if (rejected) return { err: `invalid role name ${rejected}\n` };
+  let overrides = [];
+  if (repoRoot) {
+    const cfg = readConsumerOverrides(repoRoot);
+    if (cfg.err) return { err: cfg.err };
+    overrides = cfg.roleOverrides;
+  }
+  if (centralRoleNames().includes(name)) {
+    if (repoRoot && overrides.includes(name)) {
+      const local = consumerRolePath(repoRoot, name);
+      if (fs.existsSync(local)) return { path: local, kind: 'override' };
+    }
+    return { path: centralRolePath(name), kind: 'central' };
+  }
+  if (repoRoot && name !== 'README') {
+    const local = consumerRolePath(repoRoot, name);
+    if (fs.existsSync(local)) return { path: local, kind: 'project' };
+  }
+  return { err: `unknown role '${name}' — ${availableRolesLine(repoRoot)}\n` };
+}
+
+// Shared template resolution for 'design' and 'phases': the
+// central .hivemind/<dir>/TEMPLATE.md by default; the consumer's
+// same-path copy only when its config explicitly overrides that
+// kind. Returns { path, kind } (central | override) or { err }.
+function resolveTemplate(kind, repoRoot) {
+  if (TEMPLATE_KINDS[kind] === undefined) {
+    return { err: `unknown template kind '${kind}'\n` };
+  }
+  if (repoRoot) {
+    const cfg = readConsumerOverrides(repoRoot);
+    if (cfg.err) return { err: cfg.err };
+    if (cfg.templateOverrides.includes(kind)) {
+      return { path: consumerTemplatePath(repoRoot, kind),
+        kind: 'override' };
+    }
+  }
+  return { path: centralTemplatePath(kind), kind: 'central' };
+}
+
+// Shared legacy-candidate enumerator (feeds the migration stages
+// in later tasks): consumer paths holding copies of central
+// files — central roles/*.md (README.md included as the legacy
+// doc) plus the two generic template paths, each only when it
+// exists in the consumer. Explicitly overridden paths are
+// excluded (their local copies are deliberate); project-specific
+// role names never had a central counterpart, so they are
+// excluded by construction. Returns { paths } (absolute, sorted)
+// or { err } when the config is unreadable/invalid.
+export function legacyCentralCopyPaths(repoRoot) {
+  if (!repoRoot) return { paths: [] };
+  const cfg = readConsumerOverrides(repoRoot);
+  if (cfg.err) return { err: cfg.err };
+  let centralFiles;
+  try {
+    centralFiles = fs.readdirSync(path.join(REPO_ROOT, 'roles'))
+      .filter((n) => n.endsWith('.md'));
+  } catch {
+    centralFiles = [];
+  }
+  const paths = [];
+  for (const file of centralFiles) {
+    if (file !== 'README.md' &&
+        cfg.roleOverrides.includes(file.slice(0, -3))) continue;
+    const local = path.join(repoRoot, 'roles', file);
+    if (fs.existsSync(local)) paths.push(local);
+  }
+  for (const kind of Object.keys(TEMPLATE_KINDS)) {
+    if (cfg.templateOverrides.includes(kind)) continue;
+    const local = consumerTemplatePath(repoRoot, kind);
+    if (fs.existsSync(local)) paths.push(local);
+  }
+  return { paths: paths.sort() };
+}
+
+const ROLE_USAGE = `bee role — role law, resolved from the central harness
+
+usage:
+  bee role [list] | show <name> | path <name>
+
+commands:
+  list             (default) count line first, then one line per
+                   role: <name> · <absolute path> · central |
+                   project | override
+  show <name>      write the selected role's Markdown to stdout
+  path <name>      write the selected role's absolute path
+
+roles live centrally in the harness repo's roles/ (README.md is
+not a role); a consumer repo may keep project-specific roles of
+its own and may override a central one explicitly through
+.hivemind/config.toon:
+
+  role-overrides :: <name> [ · <name> …]
+
+an unlisted leftover consumer copy never shadows the central
+file. central lookup works from any directory — no repo needed.
+`;
+
+function roleUsageErr(e) {
+  const msg = e && e.message ? e.message
+    : String(e).replace(/^Error: /, '');
+  return { code: 1, out: '', err: `bee role: ${msg}\n\n` + ROLE_USAGE };
+}
+
+function cmdRole(rest) {
+  const [sub] = rest;
+  if (sub === 'help') return { code: 0, out: ROLE_USAGE, err: '' };
+  if (sub === undefined || sub === 'list' || sub.startsWith('--')) {
+    return roleList(sub === 'list' ? rest.slice(1) : rest);
+  }
+  if (sub === 'show' || sub === 'path') {
+    return roleShowOrPath(sub, rest.slice(1));
+  }
+  return { code: 1, out: '',
+    err: `bee role: unknown subcommand '${sub}'\n\n` + ROLE_USAGE };
+}
+
+function roleList(args) {
+  const f = flags(args, {}, true);
+  if (f.error) return roleUsageErr(f.error);
+  if (f.positionals.length > 0) {
+    return roleUsageErr(new Error(
+      `unexpected argument '${f.positionals[0]}'`));
+  }
+  const repoRoot = callerRepoRoot();
+  // Validate the consumer config up front (a malformed config
+  // fails even when the list itself would be empty); each line
+  // then resolves through the one shared path.
+  const cfg = readConsumerOverrides(repoRoot);
+  if (cfg.err) return { code: 1, out: '', err: 'bee role: ' + cfg.err };
+  const names = new Set(centralRoleNames());
+  for (const n of consumerRoleNames(repoRoot)) names.add(n);
+  const lines = [];
+  for (const name of [...names].sort()) {
+    const r = resolveRole(name, repoRoot);
+    if (r.err) return { code: 1, out: '', err: 'bee role: ' + r.err };
+    lines.push(`${name} · ${r.path} · ${r.kind}`);
+  }
+  let out = `${lines.length} roles\n`;
+  if (lines.length > 0) out += lines.map((l) => l + '\n').join('');
+  return { code: 0, out, err: '' };
+}
+
+function roleShowOrPath(sub, args) {
+  const f = flags(args, {}, true);
+  if (f.error) return roleUsageErr(f.error);
+  if (f.positionals.length !== 1 || f.positionals[0] === '') {
+    return roleUsageErr(new Error(`${sub} expects exactly one <name>`));
+  }
+  const name = f.positionals[0];
+  const r = resolveRole(name, callerRepoRoot());
+  if (r.err) return { code: 1, out: '', err: 'bee role: ' + r.err };
+  if (sub === 'path') {
+    return { code: 0, out: r.path + '\n', err: '' };
+  }
+  let text;
+  try {
+    text = fs.readFileSync(r.path, 'utf8');
+  } catch (e) {
+    return { code: 1, out: '',
+      err: `bee role: cannot read ${r.path}: ${e.message}\n` };
+  }
+  return { code: 0, out: text, err: '' };
+}
+
 // ---- design (P4 Task 4 — CLI surface over scripts/design.sh) ----
 // The script is the mechanical core (determinism split): pick-up /
 // implement / status exec it and pass its TOON output through; the
@@ -3045,8 +3405,9 @@ flags:
 transitions + drift live in scripts/design.sh (the core); this CLI
 adds nothing on top of them. env BEE_DESIGN_DIR overrides the
 designs directory for every subcommand (test seam, shared with the
-script); the template for 'new' always comes from this repo's
-.hivemind/designs/TEMPLATE.md.
+script); the template for 'new' resolves centrally from the
+harness's .hivemind/designs/TEMPLATE.md — or the repo's explicit
+override (config.toon: template-overrides :: design).
 `;
 
 function designUsageErr(e) {
@@ -3175,8 +3536,15 @@ function designNew(args) {
       err: `bee design new: title '${title}' yields an empty slug — ` +
         'give it letters or digits\n' };
   }
-  const template = path.join(REPO_ROOT, '.hivemind', 'designs',
-    'TEMPLATE.md');
+  // P12 task 1 — shared template resolution: central by default,
+  // explicit consumer override when configured. BEE_DESIGN_DIR
+  // still redirects only the OUTPUT directory; the repo context
+  // follows cwd's git toplevel, exactly like designDirOf.
+  const rt = resolveTemplate('design', callerRepoRoot());
+  if (rt.err) {
+    return { code: 1, out: '', err: 'bee design: ' + rt.err };
+  }
+  const template = rt.path;
   let text;
   try {
     text = fs.readFileSync(template, 'utf8');
