@@ -116,6 +116,7 @@ usage:
   bee worktree create <phase>-<slug>
              | merge <slug>
              | abandon <slug>
+  bee level   [--repo <dir>] — read the automation level (no write command)
   bee help | version
 
   --check   never write; report what would happen
@@ -180,6 +181,9 @@ export function run(argv) {
   }
   if (cmd === 'phase') {
     return cmdPhase(rest);
+  }
+  if (cmd === 'level') {
+    return cmdLevel(rest);
   }
   if (cmd === 'worktree') {
     return cmdWorktree(rest);
@@ -3528,6 +3532,57 @@ function readConsumerOverrides(repoRoot) {
   return { level: fields.level, gates: fields.gates,
     roleOverrides, templateOverrides };
 }
+
+// ---- bee level (P11 task 3): pure read, no write command -----
+// The dial lives in the repo's .hivemind/config.toon; the keeper
+// edits it by hand. This command reads and validates — L0/L1/L2 —
+// and prints the gate list. Levels never change from the CLI.
+function cmdLevel(args) {
+  const f = flags(args, { repo: { type: 'string' } }, true);
+  if (f.error) {
+    const msg = f.error && f.error.message ? f.error.message
+      : String(f.error).replace(/^Error: /, '');
+    return { code: 1, out: '', err: msg + '\n' };
+  }
+  if (f.positionals.length > 0) {
+    return { code: 1, out: '',
+      err: `bee level: unexpected argument '${f.positionals[0]}'\n` };
+  }
+  const dir = f.values.repo ? path.resolve(f.values.repo)
+    : process.cwd();
+  const consumer = gitCommonDirOf(dir);
+  if (consumer.err) {
+    return { code: 1, out: '',
+      err: `bee level: ${consumer.err.replace(/^bee init: /, '')}` };
+  }
+  let root = dir;
+  if (!consumer.notRepo) root = path.dirname(consumer.commonDir);
+  const cfgPath = path.join(root, '.hivemind', 'config.toon');
+  if (!fs.existsSync(cfgPath)) {
+    return { code: 1, out: '',
+      err: `bee level: no config at ${cfgPath} — run bee init\n` };
+  }
+  const cfg = readConsumerOverrides(root);
+  if (cfg.err) {
+    return { code: 1, out: '',
+      err: cfg.err.replace(/^/, 'bee level: ') };
+  }
+  if (cfg.level === undefined) {
+    return { code: 1, out: '',
+      err: `bee level: no 'level' line in ${cfgPath} — ` +
+        'one of L0/L1/L2\n' };
+  }
+  if (!['L0', 'L1', 'L2'].includes(cfg.level)) {
+    return { code: 1, out: '',
+      err: `bee level: invalid level '${cfg.level}' in ${cfgPath} — ` +
+        'one of L0/L1/L2; the keeper edits the config by hand\n' };
+  }
+  return { code: 0,
+    out: `bee level: ${cfg.level} · gates: ${cfg.gates || '-'} · ` +
+      `repo ${root}\n`,
+    err: '' };
+}
+
 
 // Central-first role resolution (the one shared path): a central
 // name resolves centrally unless the caller repo's config
