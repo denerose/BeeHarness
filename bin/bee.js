@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// bee — BeeHarness CLI. `bee report`, `bee init`, `bee inbox`,
+// bee — BeeHarness CLI. `bee report`, `bee init`, `bee update`,
 // `bee capture`, `bee suggest`, `bee park`, `bee memory`, `bee design`,
 // `bee role`, `bee verify`, `bee logbook`, `bee glossary`, `bee task`, `bee guidance`,
 // `bee phase`, `bee worktree`.
@@ -79,6 +79,7 @@ usage:
   bee report [--check] [--report <path>]
              | review [--stale [<days>]] [--stale-days <n>]
   bee init   [--check] [--settings <path>] [--machine <dir>] [--repo <dir>]
+  bee update [--check] [--repo <path>] [--settings <path>] [--machine <dir>]
   bee inbox  [list [--for <addressee>] [--full]]
              | add <addressee> <text> [--origin <role>] [--ref <path>]
              | show <id> [--full] | done <id> [--note <how>]
@@ -134,6 +135,9 @@ export function run(argv) {
   }
   if (cmd === 'init') {
     return cmdInit(rest);
+  }
+  if (cmd === 'update') {
+    return cmdUpdate(rest);
   }
   if (cmd === 'report') {
     return cmdReport(rest);
@@ -886,6 +890,351 @@ function cmdInit(rest) {
     out: reg.out + machine.out + scaffold.out,
     err: reg.err + machine.err + scaffold.err,
   };
+}
+
+// ---- update (P12 task 3 — stage A + strict check) ---------------
+// Two stages. Stage A fast-forwards the harness repo itself; on
+// success the UPDATED bin/bee.js is re-executed exactly once (a
+// private one-shot environment guard) as stage B, which applies
+// the harness tooling to the registered consumers (the migration
+// tasks fill stage B's body). The harness resolves from REPO_ROOT,
+// never process.cwd(): only the checkout holding this very
+// bin/bee.js is updated, and only from its main worktree on
+// branch main with a configured upstream and a clean tree
+// (untracked files included — untracked counts as dirty). Linked
+// worktrees and detached HEAD refuse BEFORE any settings,
+// registry, consumer, or ref write. `--check` is strictly
+// read-only: every inspection git call runs with
+// GIT_OPTIONAL_LOCKS=0 and `git status` takes --no-optional-locks
+// so even the index stat-cache refresh cannot write; the upstream
+// is compared through read-only `git ls-remote` (D12 — never
+// fetch). Pending updates alone never fail; known-unsafe or
+// unresolvable states do.
+
+// One-shot re-exec guard: stage A sets this ONLY in the spawned
+// stage-B child's environment, never in its own; the child sees
+// it, consumes it (deletes it from its env so nothing downstream
+// can inherit it), and runs stage B directly. Stage A never runs
+// from the guarded path, so pulls never recurse. Private to the
+// update machinery — never a documented user surface.
+const BEE_UPDATE_STAGE_B_ENV = 'BEE_UPDATE_STAGE_B';
+
+// Build marker riding stage B's line: an outside observer can
+// tell which harness build executed stage B (acceptance fixtures
+// bump it in their own copies to prove updated-code runs).
+const UPDATE_STAGE_B_MARKER = 'stage-b-1';
+
+const UPDATE_DEFERRED_LINE =
+  'bee update: post-pull plan: deferred — knowable only after a ' +
+  'real pull (--check never fetches)\n';
+
+const UPDATE_USAGE = `bee update — pull the harness, then re-apply its tooling
+
+usage: bee update [--check] [--repo <path>]
+                [--settings <path>] [--machine <dir>]
+
+  Two stages. Stage A updates the harness repo itself: guards
+  (main checkout of branch main, configured upstream, clean
+  worktree including untracked files — linked worktrees and
+  detached HEAD refuse before any write), then a single
+  'git pull --ff-only'. A failed pull stops before stage B. On
+  success the updated bin/bee.js is re-executed once (a one-shot
+  guarded child) as stage B, which applies the harness tooling
+  to the registered consumer repos: settings refresh, consumer
+  migration, applied-commit advance. No consumer commits or
+  pushes, ever.
+
+  --check           strictly read-only: no writes to files,
+                   index, settings, registry, consumers, or git
+                   refs; inspection runs with opportunistic git
+                   locks disabled, and HEAD is compared with the
+                   upstream through read-only 'git ls-remote' —
+                   never fetch. Reports equal · ahead (unpushed
+                   count) · behind (would-pull, plan deferred) ·
+                   diverged (refused, ff-only preview) · unknown
+                   ancestry (deferred).
+  --repo <path>     one registered consumer repo (default: every
+                   machine-registry entry)
+  --settings <path> pi settings file
+                    (default ~/.pi/agent/settings.json)
+  --machine <dir>   machine store dir (default ~/.bee)
+`;
+
+function updateUsageErr(e) {
+  const msg = e && e.message ? e.message
+    : String(e).replace(/^Error: /, '');
+  return { code: 1, out: '', err: `bee update: ${msg}\n\n` + UPDATE_USAGE };
+}
+
+// Read-only git in the harness repo: opportunistic locks are off
+// so inspection cannot so much as refresh the index stat-cache.
+function harnessGit(args) {
+  return spawnSync('git', args, {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+  });
+}
+
+// Stage-A guards, shared by both modes (they never write):
+// toplevel must equal REPO_ROOT, the checkout must be the MAIN
+// worktree (linked worktrees refuse), HEAD must be branch main
+// (detached HEAD refuses) with a configured upstream, and the
+// tree must be clean including untracked files. Every refusal is
+// a structured error landing before any settings, registry,
+// consumer, or ref write.
+function updateHarnessGuards() {
+  const top = harnessGit(['rev-parse', '--show-toplevel']);
+  if (top.status !== 0) {
+    return { err: `bee update: ${REPO_ROOT} is not a git repository — ` +
+      'cannot update\n' };
+  }
+  if (top.stdout.trim() !== REPO_ROOT) {
+    return { err: 'bee update: harness root mismatch — bin/bee.js ' +
+      `resolves to ${REPO_ROOT} but sits inside git toplevel ` +
+      `${top.stdout.trim()}; bee update runs only on the harness's ` +
+      'own checkout\n' };
+  }
+  const gitDir = harnessGit(['rev-parse', '--path-format=absolute',
+    '--git-dir']);
+  const commonDir = harnessGit(['rev-parse', '--path-format=absolute',
+    '--git-common-dir']);
+  if (gitDir.status !== 0 || commonDir.status !== 0) {
+    return { err: 'bee update: cannot resolve the git dirs of ' +
+      `${REPO_ROOT}: ${firstOutputLine(gitDir.status !== 0 ? gitDir : commonDir)}\n` };
+  }
+  if (gitDir.stdout.trim() !== commonDir.stdout.trim()) {
+    return { err: 'bee update: linked worktree — run bee update from ' +
+      `the main checkout (${path.dirname(commonDir.stdout.trim())})\n` };
+  }
+  const branchR = harnessGit(['symbolic-ref', '--quiet', '--short',
+    'HEAD']);
+  if (branchR.status !== 0) {
+    return { err: 'bee update: detached HEAD — check out main first ' +
+      '(git switch main), then re-run\n' };
+  }
+  const branch = branchR.stdout.trim();
+  if (branch !== 'main') {
+    return { err: `bee update: current branch is '${branch}' — bee ` +
+      'update runs only on main (git switch main), then re-run\n' };
+  }
+  const remote = harnessGit(['config', '--get', 'branch.main.remote']);
+  const merge = harnessGit(['config', '--get', 'branch.main.merge']);
+  if (remote.status !== 0 || remote.stdout.trim() === '' ||
+      merge.status !== 0 || merge.stdout.trim() === '') {
+    return { err: "bee update: no upstream configured for branch " +
+      "'main' — set one (git push -u <remote> main), then re-run\n" };
+  }
+  const upstream = {
+    remote: remote.stdout.trim(),
+    mergeRef: merge.stdout.trim(),
+    name: `${remote.stdout.trim()}/${merge.stdout.trim()
+      .replace(/^refs\/heads\//, '')}`,
+  };
+  const statusR = harnessGit(['--no-optional-locks', 'status',
+    '--porcelain', '--untracked-files=all']);
+  if (statusR.status !== 0) {
+    return { err: 'bee update: cannot inspect the worktree of ' +
+      `${REPO_ROOT}: ${firstOutputLine(statusR)}\n` };
+  }
+  const dirty = statusR.stdout.split('\n').filter((l) => l !== '');
+  if (dirty.length > 0) {
+    const shown = dirty.slice(0, 3).map((l) => '  ' + l).join('\n');
+    const more = dirty.length > 3
+      ? `\n  … and ${dirty.length - 3} more` : '';
+    return { err: `bee update: worktree not clean (${dirty.length} ` +
+      'changed/untracked path(s), untracked included) — commit or ' +
+      `stash, then re-run\n${shown}${more}\n` };
+  }
+  const headR = harnessGit(['rev-parse', 'HEAD']);
+  if (headR.status !== 0) {
+    return { err: `bee update: cannot read HEAD in ${REPO_ROOT}: ` +
+      `${firstOutputLine(headR)}\n` };
+  }
+  return { head: headR.stdout.trim(), upstream };
+}
+
+// Read-only upstream query (D12: never fetch). Returns the remote
+// tip sha, or a structured error naming the upstream and the
+// failed read-only query.
+function updateRemoteTip(upstream) {
+  const r = harnessGit(['ls-remote', upstream.remote, upstream.mergeRef]);
+  if (r.status !== 0) {
+    return { err: `bee update: cannot query upstream ${upstream.name} — ` +
+      `read-only 'git ls-remote ${upstream.remote} ` +
+      `${upstream.mergeRef}' failed: ${firstOutputLine(r)}\n` };
+  }
+  const line = r.stdout.split('\n')
+    .find((l) => l.endsWith('\t' + upstream.mergeRef));
+  if (line === undefined) {
+    return { err: `bee update: upstream ${upstream.name} is gone — ` +
+      `${upstream.mergeRef} no longer exists on ${upstream.remote}\n` };
+  }
+  return { sha: line.split('\t')[0] };
+}
+
+// HEAD vs remote tip. Ancestry needs the remote sha to exist
+// LOCALLY (check never fetches — D12): an unavailable sha is
+// 'unknown', never a guess.
+function updateClassify(head, remoteSha) {
+  if (remoteSha === head) return { rel: 'equal' };
+  if (harnessGit(['cat-file', '-e', `${remoteSha}^{commit}`]).status !== 0) {
+    return { rel: 'unknown' };
+  }
+  if (harnessGit(['merge-base', '--is-ancestor', remoteSha, head])
+      .status === 0) {
+    const count = harnessGit(['rev-list', '--count',
+      `${remoteSha}..${head}`]);
+    return { rel: 'ahead',
+      unpushed: count.status === 0 ? Number(count.stdout.trim()) : 0 };
+  }
+  if (harnessGit(['merge-base', '--is-ancestor', head, remoteSha])
+      .status === 0) {
+    return { rel: 'behind' };
+  }
+  return { rel: 'diverged' };
+}
+
+// `--check`: read-only classification of the upstream
+// relationship. Pending updates alone never fail (equal, ahead,
+// behind, unknown all exit 0); known-unsafe or unresolvable
+// states do (diverged, unreachable remote — plus every guard
+// refusal, which ran before this).
+function updateCheckMode(head, upstream) {
+  let out = 'bee update: --check — read-only inspection ' +
+    '(git ls-remote, never fetch)\n' +
+    `bee update: harness ${REPO_ROOT} · branch main · upstream ` +
+    `${upstream.name} · head ${shortSha(head)}\n`;
+  const tip = updateRemoteTip(upstream);
+  if (tip.err) return { code: 1, out, err: tip.err };
+  const cls = updateClassify(head, tip.sha);
+  if (cls.rel === 'diverged') {
+    return {
+      code: 1, out,
+      err: `bee update: refusing — local main and ${upstream.name} ` +
+        `diverged (head ${shortSha(head)} · upstream ${shortSha(tip.sha)})\n` +
+        `bee update: ff-only preview: 'git pull --ff-only' would not ` +
+        `fast-forward — reconcile main with ${upstream.name} by hand ` +
+        '(rebase or merge), then re-run\n',
+    };
+  }
+  if (cls.rel === 'equal') {
+    out += `bee update: equal — head ${shortSha(head)} == ` +
+      `${upstream.name} (harness current)\n` +
+      `bee update: consumer inspection: exact — stage B would ` +
+      `inspect consumers at head ${shortSha(head)}\n`;
+  } else if (cls.rel === 'ahead') {
+    out += `bee update: ahead — head ${shortSha(head)} is ` +
+      `${cls.unpushed} unpushed commit(s) beyond ${upstream.name}\n` +
+      `bee update: consumer inspection: exact — stage B would ` +
+      `inspect consumers at head ${shortSha(head)}\n`;
+  } else if (cls.rel === 'behind') {
+    out += `bee update: behind — would-pull (fast-forward ` +
+      `${shortSha(head)} → ${shortSha(tip.sha)} from ${upstream.name})\n` +
+      UPDATE_DEFERRED_LINE;
+  } else {
+    out += `bee update: unknown ancestry — remote tip ` +
+      `${shortSha(tip.sha)} is not present locally, so it cannot be ` +
+      `compared with head ${shortSha(head)}\n` + UPDATE_DEFERRED_LINE;
+  }
+  return { code: 0, out, err: '' };
+}
+
+// Stage B — the internal post-pull entry point. P12 task 3 ships
+// the stub; the migration tasks fill its body (consumer
+// classification, migration, applied-commit orchestration). It
+// runs exactly once — only as the guarded child of a successful
+// stage A — with the updated code, and writes nothing yet.
+function updateStageB() {
+  const headR = harnessGit(['rev-parse', 'HEAD']);
+  const head = headR.status === 0 ? shortSha(headR.stdout.trim())
+    : 'unknown';
+  return {
+    code: 0,
+    out: `bee update: stage B — applying harness tooling at ${head} ` +
+      `(marker ${UPDATE_STAGE_B_MARKER})\n` +
+      'bee update: stage B is a stub — consumer migration lands with ' +
+      'the migration tasks\n',
+    err: '',
+  };
+}
+
+// Write mode, stage A: the single harness write — git pull
+// --ff-only. A failed pull stops before stage B (nothing else has
+// run; settings, registry, consumers, and refs are untouched). On
+// success the UPDATED bin/bee.js is re-executed with the original
+// update flags plus the one-shot guard; the child's stdout/stderr
+// and exit status are forwarded verbatim.
+function updateStageA(rest, upstream) {
+  let out = `bee update: stage A — git pull --ff-only ` +
+    `(${upstream.name} → main)\n`;
+  let err = '';
+  const pull = spawnSync('git', ['pull', '--ff-only'],
+    { cwd: REPO_ROOT, encoding: 'utf8' });
+  out += pull.stdout ?? '';
+  err += pull.stderr ?? '';
+  if (pull.status !== 0) {
+    err += 'bee update: stage A failed — stopped before stage B\n';
+    return { code: 1, out, err };
+  }
+  out += 'bee update: stage A complete — re-executing the updated ' +
+    `${path.join(REPO_ROOT, 'bin', 'bee.js')} once for stage B\n`;
+  const child = spawnSync(process.execPath,
+    [path.join(REPO_ROOT, 'bin', 'bee.js'), 'update', ...rest],
+    { cwd: process.cwd(), encoding: 'utf8',
+      env: { ...process.env, [BEE_UPDATE_STAGE_B_ENV]: '1' } });
+  if (child.error) {
+    return { code: 1, out,
+      err: 'bee update: cannot re-execute the updated bee.js: ' +
+        `${child.error.message}\n` };
+  }
+  out += child.stdout ?? '';
+  err += child.stderr ?? '';
+  return { code: child.status ?? 1, out, err };
+}
+
+function cmdUpdate(rest) {
+  if (rest[0] === 'help') {
+    return { code: 0, out: UPDATE_USAGE, err: '' };
+  }
+  const f = flags(rest, {
+    check: { type: 'boolean' },
+    repo: { type: 'string' },
+    settings: { type: 'string' },
+    machine: { type: 'string' },
+  });
+  if (f.error) {
+    return updateUsageErr(f.error);
+  }
+  // --repo may be validated now (its full orchestration is a
+  // later task's): at minimum it must name an existing directory.
+  if (f.values.repo !== undefined) {
+    const p = path.resolve(f.values.repo);
+    let stat = null;
+    try { stat = fs.statSync(p); } catch { /* absent or worse */ }
+    if (stat === null || !stat.isDirectory()) {
+      return { code: 1, out: '',
+        err: `bee update: --repo ${f.values.repo}: not a directory (${p})\n` };
+    }
+  }
+  // The one-shot re-exec lands here: a guarded invocation skips
+  // stage A entirely (no guards, no pull, no re-exec) and calls
+  // stage B exactly once; the guard is consumed so nothing the
+  // child spawns can inherit it. No pull can ever run from here.
+  if (process.env[BEE_UPDATE_STAGE_B_ENV] === '1') {
+    delete process.env[BEE_UPDATE_STAGE_B_ENV];
+    return updateStageB();
+  }
+  // Guards first, both modes: every refusal lands before any
+  // settings, registry, consumer, or ref write.
+  const guards = updateHarnessGuards();
+  if (guards.err) {
+    return { code: 1, out: '', err: guards.err };
+  }
+  if (f.values.check) {
+    return updateCheckMode(guards.head, guards.upstream);
+  }
+  return updateStageA(rest, guards.upstream);
 }
 
 // ---- report (P9 task 4 — the keeper tracker, derived from
